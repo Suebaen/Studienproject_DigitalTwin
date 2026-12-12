@@ -42,7 +42,7 @@ def play(slot, b1, b2, a, logdir):
     env = dict(os.environ, ROS_DOMAIN_ID=str(80 + slot), IGN_PARTITION='tour%d' % slot,
                GZ_PARTITION='tour%d' % slot)
     log = os.path.join(logdir, '%s__%s' % (b1, b2))
-    for attempt in range(2):                     # retry once: a sim can come up broken under load
+    for attempt in range(4):                     # a sim can come up broken under load (referee start check)
         sim = subprocess.Popen(['ros2', 'launch', 'jetbot_digitaltwin', 'sumo.launch.py', 'gui:=false',
                                 'drivers:=true', 'bot1:=' + b1, 'bot2:=' + b2],
                                env=env, stdout=open(log + '.sim', 'w'), stderr=subprocess.STDOUT,
