@@ -65,9 +65,10 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_dataset_collector.py` | erzeugt den **Trainingsdatensatz** automatisch |
 | `src/sumo_train.py` | trainiert das Netz und exportiert `models/sumo_net.onnx` |
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
-| `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege |
-| `models/sumo_net.onnx` | das trainierte Netz v1 (1,6 MB), Trainings-Log daneben |
-| `models/sumo_net_v2.onnx` | Version 2 (+ Blickrichtung des Gegners), siehe „Version 2“ |
+| `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
+| `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
+| `models/sumo_net.onnx` | das trainierte Netz, **Version 2** (1,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net_v1.onnx` | Version 1, zum Vergleich (siehe „Version 2“) |
 
 Jedes Skript mit Logik hat einen Selbsttest ohne ROS/Sim:
 `python3 src/sumo_dataset_collector.py --selftest`, `python3 src/sumo_driver_node.py --selftest`,
@@ -166,7 +167,9 @@ Fälle erkannt (die vier bekannten Gegner: 98–99 %). Vier Varianten reichen al
 das Netz lernt sie auswendig. Deshalb:
 
 * **8 zufällige Gegner** (`rand0..rand7`): je 2–4 zufällige Teile (Dach, Seitenwände,
-  Schaufel, Front-/Heckplatte, Mast, Kiste, Schürze) in zufälliger Farbe.
+  Schaufel, Front-/Heckplatte, Mast, Kiste, Schürze). Farbe meist **schwarz oder weiß**
+  (so drucken die meisten Teams ihre PLA-Teile), seltener grau oder bunt. Schwarz auf dem
+  schwarzen Ring ist für die Kamera der schwerste Fall, genau der muss in die Daten.
 * **Farbdrehung** beim Training: Alle Farben werden zufällig im Farbkreis gedreht,
   Grau/Schwarz/Weiß (Ring, Labor) bleiben gleich. Damit ist die Farbe des Gegners kein Merkmal mehr.
 
@@ -196,8 +199,14 @@ v1, 30 Epochen, ~92.000 Sim-Bilder (davon 10 % zur Prüfung zurückgehalten):
 
 `opp_x` geht von −1 bis +1 über 160°, 0,02 sind also ≈ 1,6°.
 
+v2 (aktuelles `models/sumo_net.onnx`), ~165.000 Bilder, 13 verschiedene Gegner: alle Gegner
+**97,7–99,2 %** erkannt (auch die schwarzen/weißen Zufallsgegner), Fehler `opp_x` 0,015–0,022,
+Abstand 2–3 cm, Randabstand 1,4–1,8 cm. Die Blickrichtung des Gegners stimmt auf ~21° genau.
+Details pro Gegner: `models/sumo_net_train.log`.
+
 ### Matches in der Simulation (`sumo_referee.py`, Start 60 cm auseinander, zufällige Blickrichtung)
 Beide Bots fahren mit demselben Netz (v1), 30 Runden pro Paarung, gleicher Zufalls-Seed.
+(Ältere Regel: raus erst, wenn die *Mitte* des Bots über den weißen Rand ist. Das Turnier unten nutzt die neue Regel.)
 Nur `jetbot_1` bekommt den Mod, `jetbot_2` ist immer der normale JetBot:
 
 | jetbot_1 | Siege | Niederlagen | Patt | Ø Zeit bis Sieg |
@@ -241,8 +250,34 @@ so wie sie im Manta-Parameterblatt steht. Alle Maße stehen oben im Skript im Di
 Für die Sim erzeugt `make_variants.py` daraus `jetbot_mod_*` (gleiche Form als
 Kollisionskörper, PLA-Reibung, Masse).
 
-**Empfehlung: `keil_ballast`**, mit 150–250 g Ballast in den Taschen. Die Tabelle oben
-zeigt ihn mit 29 : 0 vorn, und er gewinnt am schnellsten.
+### Turnier: jeder gegen jeden
+
+`src/sumo_tournament.py` lässt jeden Mod gegen jeden antreten, **auf beiden Seiten**
+(Hin- und Rückspiel). Ein Spiel gewinnt, wer zuerst 3 Runden gewinnt (höchstens 9 Runden).
+Mehrere Spiele laufen parallel in eigenen Sims ohne Fenster. Beide Bots fahren mit demselben Netz (hier: v1).
+Raus ist ein Bot, sobald er den Boden außerhalb des weißen Kreises berührt.
+
+```bash
+python3 src/sumo_tournament.py --jobs 6          # ~20 min, 30 Spiele
+python3 src/sumo_tournament.py --bots jetbot jetbot_mod_keil jetbot_mod_keil_ballast
+```
+
+Ergebnis (3 Punkte pro Sieg, 1 pro Unentschieden):
+
+| Platz | Mod | Punkte | S–U–N | Runden |
+|---|---|---|---|---|
+| 1 | **`keil_ballast`** | 24 | 8–0–2 | 27 : 10 |
+| 2 | `ballast` (nur Gewicht) | 21 | 7–0–3 | 24 : 10 |
+| 3 | `keil` | 19 | 6–1–3 | 21 : 14 |
+| 4 | `rammbock` | 13 | 4–1–5 | 16 : 15 |
+| 5 | ohne Mod | 9 | 3–0–7 | 10 : 27 |
+| 6 | `pflug` | 3 | 1–0–9 | 6 : 28 |
+
+Warum Hin- und Rückspiel: In der ersten Version (jedes Paar nur einmal) gewann die
+Seite `jetbot_2` 35 : 21 Runden. Mit Seitenwechsel gleicht sich das aus (47 : 57 über alle Spiele).
+
+**Empfehlung: `keil_ballast`**, mit 150–250 g Ballast in den Taschen. Er gewinnt das
+Turnier und auch die Serie oben (29 : 0 gegen den normalen JetBot).
 
 **Warum, und was die Kontrolle zeigt:** Der Bot nur mit Ballast und *ohne* Keil
 gewinnt in der Sim genauso (30 : 0). Entscheidend ist also das **Gewicht**. Der
@@ -264,7 +299,31 @@ Hinweise zum Drucken:
 
 ## Version 2: Kann man das beste Modell noch schlagen?
 
-VERSION2
+Auftrag: eine zweite Version, die das beste bisherige Modell (v1) schlägt.
+Getestet wurde immer **v2 gegen v1** in der Sim, beide mit `keil_ballast`, v2 je zur
+Hälfte auf jeder Seite, 20 Runden pro Spiel, 6 Spiele parallel (`use_sim_time`).
+
+Ideen, und was davon funktioniert hat:
+
+| Versuch | Ergebnis (Runden v2 : v1) | |
+|---|---|---|
+| **Neues Netz** (mehr Daten, 8 schwarz/weiße Zufallsgegner, Farbdrehung) + schnelleres Suchen/Anfahren | **119 : 85** (2 × 120 Runden, 36 Unentschieden) | ✅ übernommen |
+| nur die schnelleren Fahrparameter, altes Netz | 54 : 60 | kein Effekt |
+| „Matador“: Netz schätzt zusätzlich die Blickrichtung des Gegners; fährt er frontal auf uns zu, ausweichen und in die Flanke fahren | 27 : 60 | ❌ deutlich schlechter, abgeschaltet (`dodge:=false`) |
+
+**Was v2 besser macht, ist also die Wahrnehmung**, nicht die Taktik. v2 hat dreimal so
+viele Trainingsbilder und viel mehr verschiedene Gegner gesehen. Am deutlichsten zeigt das
+der Test mit einem **nie gesehenen Gegner** (`--holdout opp_armor`): v1-Daten → 28 % erkannt,
+v2-Daten → **96 %**. Genau das braucht ihr gegen umgebaute Bots anderer Teams.
+
+Der Matador verliert, weil das Ausweichen Zeit kostet. Der Gegner ist danach nicht
+mehr da, wo der Bot ihn erwartet, und ein frontal schiebender `keil_ballast` gewinnt
+das Duell ohnehin meist. Die Blickrichtungs-Ausgabe bleibt im Netz (kostet fast nichts)
+und erscheint im Log als `facing=`. Wer will, kann die Taktik mit `-p dodge:=true` wieder einschalten.
+
+v2 ist jetzt Standard: `models/sumo_net.onnx`, Fahrparameter `search_w 3.5`, `cruise_speed 0.35`.
+Der Fahr-Node erkennt am Netz selbst, ob es v1 (4 Ausgaben) oder v2 (6 Ausgaben) ist.
+Laufzeit mit OpenCV 4.5: 0,12 ms pro Bild auf einem PC-Kern, gleich wie v1.
 
 ## Eigene Daten erzeugen und neu trainieren
 
@@ -276,14 +335,19 @@ ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p samples:=200
 # Training (PC mit GPU; braucht torch, torchvision, onnx)
 python3 src/sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx --epochs 30
 # v2 (mit Blickrichtung des Gegners), Test mit einem nie gesehenen Gegner:
-python3 src/sumo_train.py --heading --data ... --out models/sumo_net_v2.onnx
+python3 src/sumo_train.py --heading --data ~/sumo_dataset/w* ~/sumo_dataset/p/w* ~/sumo_dataset/q/w* --out models/sumo_net.onnx
 python3 src/sumo_train.py --holdout opp_armor --data ... --out /tmp/test.onnx
 ```
 
-Eine Sim schafft etwa 2 Bilder/s, weil jeder Teleport-Aufruf ~0,5 s auf die
-ign-transport-Discovery wartet. Darum liefen hier 12 Sims parallel (~22 Bilder/s,
-16 Kerne). Mehr Sims brachten nichts mehr, dann wird die CPU zum Engpass.
-Die GPU ist dabei kaum ausgelastet, sie rendert nur.
+**CPU statt GPU?** Die Physik (DART) läuft in Gazebo nur auf der CPU, die GPU
+rendert nur die Kamerabilder. Darum ist die GPU bei der Datenerzeugung kaum ausgelastet.
+Training läuft komplett auf der GPU.
+
+Der größte CPU-Fresser war das Teleportieren: Anfangs startete jeder Aufruf ein
+`ign service`-Programm (Ruby), ~0,4 s CPU pro Bild. Jetzt stellt die ROS-Bridge
+`set_pose` als ROS-Service bereit (`sumo.launch.py`), ein Aufruf dauert ~1 ms.
+Ergebnis: ~4,5 statt ~2 Bilder/s pro Sim, mit 12 Sims ~55 statt ~22 Bilder/s
+(16 Kerne). Ohne die Bridge fällt der Collector automatisch auf das CLI zurück.
 Der Physik-Takt der Welt ist 4 ms statt 1 ms (2 mm pro Schritt bei 0,5 m/s).
 Das spart ~4× CPU pro Sim.
 

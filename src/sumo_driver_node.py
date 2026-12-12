@@ -14,8 +14,8 @@ Sim (one per robot):
     ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true -p use_sim_time:=true
 
 Behaviour, in priority order:
-  0. (v2 model only) opponent close and charging straight at us -> matador: dodge sideways
-     for dodge_time, then turn back and hit its flank instead of a head-on stalemate
+  0. (v2 model + dodge:=true only) opponent close and charging straight at us -> matador:
+     dodge sideways, then hit its flank. Off by default: it lost 27:60 against v1 in the sim
   1. opponent close in front    -> ram at full speed (edge ahead doesn't matter, it's behind them);
                                    stuck in contact for stuck_time -> wiggle while pushing
   2. ring edge close ahead       -> back off and turn
@@ -52,11 +52,11 @@ class SumoDriver(Node):
         p = self.declare_parameter
         self.net = cv2.dnn.readNetFromONNX(p('model', default_model()).value)
         self.max_speed = float(p('max_speed', 0.35).value)    # m/s, real motor driver: max_wheel_speed 0.4
-        self.cruise = float(p('cruise_speed', 0.25).value)
+        self.cruise = float(p('cruise_speed', 0.35).value)    # v2 duel: faster approach wins
         self.kp = float(p('kp', 2.5).value)                   # rad/s per unit image offset
         self.push_dist = float(p('push_dist', 0.35).value)    # m: closer -> ram
         self.edge_stop = float(p('edge_stop', 0.12).value)    # m: closer -> back off
-        self.search_w = float(p('search_w', 2.0).value)
+        self.search_w = float(p('search_w', 3.5).value)       # rad/s turning while searching
         self.vis_thresh = float(p('vis_thresh', 0.5).value)
         self.back_time = float(p('back_time', 0.5).value)     # s of backing off after seeing the edge
         self.stuck_time = float(p('stuck_time', 1.5).value)   # s of pushing in contact before wiggling (0 = never)
@@ -65,7 +65,7 @@ class SumoDriver(Node):
         self.wiggle_period = float(p('wiggle_period', 0.6).value)
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> fisheye like the collector
         # matador (v2 model only): dodge an opponent that charges straight at us
-        self.dodge = bool(p('dodge', True).value)
+        self.dodge = bool(p('dodge', False).value)            # off: lost 27:60 in the sim duel
         self.dodge_dist = float(p('dodge_dist', 0.45).value)  # m: start dodging when it is closer
         self.dodge_cos = float(p('dodge_cos', 0.7).value)     # how straight it must face us (1 = exactly)
         self.dodge_time = float(p('dodge_time', 0.6).value)
