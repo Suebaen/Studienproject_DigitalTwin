@@ -67,8 +67,8 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
-| `models/sumo_net.onnx` | das trainierte Netz, **Version 2** (1,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
-| `models/sumo_net_v1.onnx` | Version 1, zum Vergleich (siehe „Version 2“) |
+| `models/sumo_net.onnx` | das trainierte Netz, **Version 3** (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen: v2 als Ausweichlösung, falls v3 auf dem Nano zu langsam ist |
 
 Jedes Skript mit Logik hat einen Selbsttest ohne ROS/Sim:
 `python3 src/sumo_dataset_collector.py --selftest`, `python3 src/sumo_driver_node.py --selftest`,
@@ -130,6 +130,8 @@ praktisch nicht, OpenCV schon. Deshalb:
 | Abhängigkeiten | torch, torchvision | **nur OpenCV** (`cv2.dnn`) |
 
 Bei 15 Bildern/s braucht das Netz also unter ⅓ **eines** der 4 Nano-Kerne.
+v3 ist größer (0,91 M Parameter, 40 M Multiply-Adds, ~2× Rechenzeit): geschätzt 20–40 ms
+auf einem Nano-Kern, also höchstens ⅔ eines Kerns. Ist das zu viel, `-p model:=…/sumo_net_v2.onnx`.
 Eingang 128×96 Pixel: für „wo ist der Gegner / wo ist der Rand“ reicht das.
 Nach dem Export prüft das Trainingsskript, dass OpenCV dasselbe rechnet wie PyTorch
 („cv2.dnn parity ok“). Geprüft mit OpenCV 4.5 und 5.1.
@@ -199,10 +201,12 @@ v1, 30 Epochen, ~92.000 Sim-Bilder (davon 10 % zur Prüfung zurückgehalten):
 
 `opp_x` geht von −1 bis +1 über 160°, 0,02 sind also ≈ 1,6°.
 
-v2 (aktuelles `models/sumo_net.onnx`), ~165.000 Bilder, 13 verschiedene Gegner: alle Gegner
+v2 (`models/sumo_net_v2.onnx`), ~165.000 Bilder, 13 verschiedene Gegner: alle Gegner
 **97,7–99,2 %** erkannt (auch die schwarzen/weißen Zufallsgegner), Fehler `opp_x` 0,015–0,022,
 Abstand 2–3 cm, Randabstand 1,4–1,8 cm. Die Blickrichtung des Gegners stimmt auf ~21° genau.
-Details pro Gegner: `models/sumo_net_train.log`.
+Details pro Gegner: `models/sumo_net_v2_train.log`.
+
+v3 (aktuelles `models/sumo_net.onnx`): siehe „Version 3“, Details in `models/sumo_net_train.log`.
 
 ### Matches in der Simulation (`sumo_referee.py`, Start 60 cm auseinander, zufällige Blickrichtung)
 Beide Bots fahren mit demselben Netz (v1), 30 Runden pro Paarung, gleicher Zufalls-Seed.
@@ -262,22 +266,29 @@ python3 src/sumo_tournament.py --jobs 6          # ~20 min, 30 Spiele
 python3 src/sumo_tournament.py --bots jetbot jetbot_mod_keil jetbot_mod_keil_ballast
 ```
 
-Ergebnis (3 Punkte pro Sieg, 1 pro Unentschieden):
+Ergebnis mit Start-Check (siehe Version 3), Netz v3, 29 von 30 Spielen (eins kam viermal nicht
+sauber hoch). 3 Punkte pro Sieg, 1 pro Unentschieden:
 
 | Platz | Mod | Punkte | S–U–N | Runden |
 |---|---|---|---|---|
-| 1 | **`keil_ballast`** | 24 | 8–0–2 | 27 : 10 |
-| 2 | `ballast` (nur Gewicht) | 21 | 7–0–3 | 24 : 10 |
-| 3 | `keil` | 19 | 6–1–3 | 21 : 14 |
-| 4 | `rammbock` | 13 | 4–1–5 | 16 : 15 |
-| 5 | ohne Mod | 9 | 3–0–7 | 10 : 27 |
-| 6 | `pflug` | 3 | 1–0–9 | 6 : 28 |
+| 1 | `ballast` (nur Gewicht) | 24 | 8–0–2 | 26 : 8 |
+| 2 | **`keil_ballast`** | 21 | 7–0–3 | 26 : 11 |
+| 2 | `keil` | 21 | 7–0–2 | 24 : 14 |
+| 4 | `rammbock` | 15 | 5–0–5 | 15 : 20 |
+| 5 | ohne Mod | 6 | 2–0–8 | 13 : 25 |
+| 6 | `pflug` | 0 | 0–0–9 | 1 : 27 |
 
-Warum Hin- und Rückspiel: In der ersten Version (jedes Paar nur einmal) gewann die
-Seite `jetbot_2` 35 : 21 Runden. Mit Seitenwechsel gleicht sich das aus (47 : 57 über alle Spiele).
+Die ersten drei liegen im Rahmen des Zufalls beieinander und schlagen sich im Kreis
+(`keil` > `keil_ballast`, `keil_ballast` = `ballast`, `ballast` = `keil`). Klar ist:
+**Gewicht und Keil helfen, der Pflug schadet, ohne Mod verliert man.**
+Seitencheck: jetbot_1 52, jetbot_2 53 Runden, also fair.
 
-**Empfehlung: `keil_ballast`**, mit 150–250 g Ballast in den Taschen. Er gewinnt das
-Turnier und auch die Serie oben (29 : 0 gegen den normalen JetBot).
+Ein früherer Lauf ohne Start-Check hatte `keil_ballast` deutlich vorn (24 Punkte) und eine
+Seiten-Schieflage (47 : 57). Dort standen in manchen Spielen Bots, die nie fuhren.
+
+**Empfehlung: `keil_ballast`**, mit 150–250 g Ballast in den Taschen. In der Sim gehört er
+zur Spitzengruppe und schlägt den normalen JetBot klar (Turnier 3 : 0 und 3 : 0, Serie oben 29 : 0).
+Er vereint beide Effekte, die helfen (Gewicht vorne, Keil), in einem Druckteil. Vorschau: `cad/keil_ballast_preview.png`.
 
 **Warum, und was die Kontrolle zeigt:** Der Bot nur mit Ballast und *ohne* Keil
 gewinnt in der Sim genauso (30 : 0). Entscheidend ist also das **Gewicht**. Der
@@ -307,11 +318,12 @@ Ideen, und was davon funktioniert hat:
 
 | Versuch | Ergebnis (Runden v2 : v1) | |
 |---|---|---|
-| **Neues Netz** (mehr Daten, 8 schwarz/weiße Zufallsgegner, Farbdrehung) + schnelleres Suchen/Anfahren | **119 : 85** (2 × 120 Runden, 36 Unentschieden) | ✅ übernommen |
-| nur die schnelleren Fahrparameter, altes Netz | 54 : 60 | kein Effekt |
-| „Matador“: Netz schätzt zusätzlich die Blickrichtung des Gegners; fährt er frontal auf uns zu, ausweichen und in die Flanke fahren | 27 : 60 | ❌ deutlich schlechter, abgeschaltet (`dodge:=false`) |
+| **Neues Netz** (mehr Daten, 8 schwarz/weiße Zufallsgegner, Farbdrehung) + schnelleres Suchen/Anfahren | **117 : 99** (240 Runden, mit Start-Check; siehe unten) | ✅ übernommen |
+| nur die schnelleren Fahrparameter, altes Netz | 54 : 60 (ohne Start-Check) | kein Effekt |
+| „Matador“: Netz schätzt zusätzlich die Blickrichtung des Gegners; fährt er frontal auf uns zu, ausweichen und in die Flanke fahren | 27 : 60 (ohne Start-Check) | ❌ deutlich schlechter, abgeschaltet (`dodge:=false`) |
 
-**Was v2 besser macht, ist also die Wahrnehmung**, nicht die Taktik. v2 hat dreimal so
+**Was v2 besser macht, ist also die Wahrnehmung**, nicht die Taktik (der Vorsprung ist knapp: 54 % der
+entschiedenen Runden). v2 hat dreimal so
 viele Trainingsbilder und viel mehr verschiedene Gegner gesehen. Am deutlichsten zeigt das
 der Test mit einem **nie gesehenen Gegner** (`--holdout opp_armor`): v1-Daten → 28 % erkannt,
 v2-Daten → **96 %**. Genau das braucht ihr gegen umgebaute Bots anderer Teams.
@@ -321,9 +333,69 @@ mehr da, wo der Bot ihn erwartet, und ein frontal schiebender `keil_ballast` gew
 das Duell ohnehin meist. Die Blickrichtungs-Ausgabe bleibt im Netz (kostet fast nichts)
 und erscheint im Log als `facing=`. Wer will, kann die Taktik mit `-p dodge:=true` wieder einschalten.
 
-v2 ist jetzt Standard: `models/sumo_net.onnx`, Fahrparameter `search_w 3.5`, `cruise_speed 0.35`.
+Fahrparameter seit v2: `search_w 3.5`, `cruise_speed 0.35`. (v2 liegt jetzt als `models/sumo_net_v2.onnx` bei.)
 Der Fahr-Node erkennt am Netz selbst, ob es v1 (4 Ausgaben) oder v2 (6 Ausgaben) ist.
 Laufzeit mit OpenCV 4.5: 0,12 ms pro Bild auf einem PC-Kern, gleich wie v1.
+
+## Version 3: mehr Daten, größeres Netz
+
+Auftrag: noch mehr Daten und ein besseres Modell. Was v3 anders macht:
+
+* **Eigener Bot mit `keil_ballast`** beim Sammeln (bisher: ohne Mod). So fahren wir ja.
+  Damit Körper nicht ineinander teleportiert werden (der Keil ragt 15 cm vor), hält der
+  Collector dann 26 cm Mindestabstand (`-p min_sep:=0.26`).
+* **27 Gegnertypen** statt 13: 16 Zufallsgegner und unsere eigenen Mods als Gegner, je in
+  schwarz und weiß (andere Teams bauen auch Keile).
+* **Mehr schwere Fälle:** ¼ der Szenen mit Gegner im Bild hat ihn nah vor dem Bot (< 45 cm).
+* **273.000 Bilder** insgesamt (v2: 165.000), 11 GB auf der Platte.
+* **Größeres Netz:** 1,5× so viele Kanäle und eine zusätzliche Schicht. Verglichen wurden vier
+  Größen (je 15 Epochen, gleiche Daten):
+
+  | Netz | Multiply-Adds | Fehler Abstand | Fehler Blickrichtung | nie gesehener Gegner |
+  |---|---|---|---|---|
+  | Größe v2 | 15 M | 3,2 cm | 28° | 95,6 % |
+  | + 2 Schichten | 23 M | 2,7 cm | 23° | 96,3 % |
+  | 1,5× breiter | 31 M | 2,7 cm | 24° | 96,3 % |
+  | **1,5× breiter + 1 Schicht (v3)** | **40 M** | **2,4 cm** | **19°** | 95,6 % |
+
+Ergebnis v3 (30 Epochen, alle Daten) gegen v2:
+
+| | v2 | **v3** |
+|---|---|---|
+| Gegner erkannt | 98,6 % | **99,0 %** (schwächster der 27 Typen: 98,1 %) |
+| Fehler Bildposition | 0,018 | **0,013** |
+| Fehler Abstand | 2,7 cm | **2,1 cm** |
+| Fehler Randabstand | 1,7 cm | **1,3 cm** |
+| Fehler Blickrichtung | 21° | **11°** |
+
+**Im Kampf (Sim, beide mit `keil_ballast`, 240 Runden, beide Seiten) ist v3 aber nicht
+messbar stärker:**
+
+| v3 mit … | v3 : v2 | Unentschieden |
+|---|---|---|
+| gleichen Parametern | 91 : 82 | 67 |
+| Wackeln schon ab 22 cm | 22 : 42 (120 Runden) | – |
+| Wackeln ab 22 cm, schon nach 0,8 s | 28 : 50 (120 Runden) | – |
+| ohne Wackeln | 84 : 85 | – |
+
+Erklärung: Beide Netze sehen schon gut genug. Wenn zwei gleich gebaute Bots frontal schieben,
+entscheidet die Mechanik, nicht die Wahrnehmung. Wackeln hilft Keil gegen Keil nicht, es
+dreht den eigenen Keil weg vom Gegner. Mehr Siege bringt jetzt nur noch **bessere Mechanik**
+(Gewicht, Reifen, Keilwinkel) oder eine **gelernte Taktik** (z. B. Reinforcement Learning
+in der Sim); das wäre ein eigenes Projekt.
+
+Warum v3 trotzdem Standard ist: Auf dem echten Bot ist die **Wahrnehmung das größte Risiko**
+(echte Bilder ≠ Sim-Bilder). Dort zählt die genauere, mit mehr Gegnertypen und mit dem
+eigenen Keil trainierte Erkennung. Rechenzeit siehe Abschnitt 3; v2 bleibt als Ausweichlösung.
+
+**Simulations-Falle, die dabei auffiel:** Bei vielen parallelen Sims verpasst der Fahr-Plugin
+eines Bots beim Start manchmal die Verbindung zur Bridge und fährt nie (bei 12 Sims mit 27
+Robotern etwa jeder zweite Start!). Das entscheidet ein Match unbemerkt. Der Schiedsrichter
+macht deshalb vor Runde 1 einen **Start-Check** (beide Bots müssen sich drehen) und bricht sonst ab
+(`ABORTED: start check failed` → Sim neu starten).
+Die Ergebnisse oben wurden **mit** diesem Check gemessen. Der erste v2-gegen-v1-Test lief noch ohne ihn
+und ergab 119 : 85. Wiederholt mit Check: 117 : 99. v2 bleibt vorn, aber knapper, als es zuerst aussah.
+Turnier und Mod-Empfehlung wurden mit Check wiederholt (Abschnitt Turnier).
 
 ## Eigene Daten erzeugen und neu trainieren
 
@@ -335,7 +407,10 @@ ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p samples:=200
 # Training (PC mit GPU; braucht torch, torchvision, onnx)
 python3 src/sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx --epochs 30
 # v2 (mit Blickrichtung des Gegners), Test mit einem nie gesehenen Gegner:
-python3 src/sumo_train.py --heading --data ~/sumo_dataset/w* ~/sumo_dataset/p/w* ~/sumo_dataset/q/w* --out models/sumo_net.onnx
+python3 src/sumo_train.py --heading --width 1.5 --extra 1 --data ~/sumo_dataset/w* ~/sumo_dataset/p/w* ~/sumo_dataset/q/w* ~/sumo_dataset/r/w* --out models/sumo_net.onnx
+# v3-Daten (eigener Bot mit Keil, Gegner ohne Physik = schneller):
+ros2 launch jetbot_digitaltwin sumo.launch.py gui:=false bot1:=jetbot_mod_keil_ballast static_opponents:=true
+ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p min_sep:=0.26 -p out_dir:=$HOME/sumo_dataset/r/w0
 python3 src/sumo_train.py --holdout opp_armor --data ... --out /tmp/test.onnx
 ```
 
