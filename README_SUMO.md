@@ -67,8 +67,10 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
-| `models/sumo_net.onnx` | das trainierte Netz, **Version 3** (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
-| `models/sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen: v2 als Ausweichlösung, falls v3 auf dem Nano zu langsam ist |
+| `models/sumo_net.onnx` | das trainierte Netz, **v3m** = Version 3 + Manta-Daten (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net_v3.onnx`, `sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen: v2 als Ausweichlösung, falls v3 auf dem Nano zu langsam ist |
+| `src/sumo_oracle_driver.py` | Sparringspartner: gleiche Fahrregeln, aber perfekte Wahrnehmung aus der Sim (z. B. für die Manta) |
+| `gazebo/models/manta_meshes`, `jetbot_mod_manta`, `jetbot_manta_b/w` | die **Manta** des Teams (Original-STLs), siehe „Gegen die Manta“ |
 
 Jedes Skript mit Logik hat einen Selbsttest ohne ROS/Sim:
 `python3 src/sumo_dataset_collector.py --selftest`, `python3 src/sumo_driver_node.py --selftest`,
@@ -206,7 +208,7 @@ v2 (`models/sumo_net_v2.onnx`), ~165.000 Bilder, 13 verschiedene Gegner: alle Ge
 Abstand 2–3 cm, Randabstand 1,4–1,8 cm. Die Blickrichtung des Gegners stimmt auf ~21° genau.
 Details pro Gegner: `models/sumo_net_v2_train.log`.
 
-v3 (aktuelles `models/sumo_net.onnx`): siehe „Version 3“, Details in `models/sumo_net_train.log`.
+v3 (`models/sumo_net_v3.onnx`): siehe „Version 3“, Details in `models/sumo_net_v3_train.log`. Aktuell ist v3m (siehe „Gegen die Manta“).
 
 ### Matches in der Simulation (`sumo_referee.py`, Start 60 cm auseinander, zufällige Blickrichtung)
 Beide Bots fahren mit demselben Netz (v1), 30 Runden pro Paarung, gleicher Zufalls-Seed.
@@ -396,6 +398,81 @@ macht deshalb vor Runde 1 einen **Start-Check** (beide Bots müssen sich drehen)
 Die Ergebnisse oben wurden **mit** diesem Check gemessen. Der erste v2-gegen-v1-Test lief noch ohne ihn
 und ergab 119 : 85. Wiederholt mit Check: 117 : 99. v2 bleibt vorn, aber knapper, als es zuerst aussah.
 Turnier und Mod-Empfehlung wurden mit Check wiederholt (Abschnitt Turnier).
+
+## Gegen die Manta: gezielt trainiert
+
+Die **Manta** ist die Rüstung aus `jetbot-ag/addons/manta`, der Gegner, den wir schlagen müssen.
+Sie besteht aus einer breiten Schaufel vorne (176 mm, Spitze 1 mm über dem Boden), Panzer,
+Radkästen und einem zweiten Keil hinten.
+
+**1. Die Manta in der Sim.** Das Aussehen stammt aus den Original-STLs (`gazebo/models/manta_meshes`).
+Die Physik nutzt Quader, die den Konturen folgen: Schaufel in zwei Neigungen, Seitenwangen,
+Radkästen, Heckkeil, Panzer. Mesh-gegen-Mesh-Kontakte sind in Gazebo instabil, deshalb Quader.
+Daraus erzeugt `make_variants.py` drei Modelle:
+- `jetbot_mod_manta`: mit Kamera, fährt selbst.
+- `jetbot_manta_b` und `jetbot_manta_w`: schwarz bzw. weiß, als Gegner in der Garage.
+
+**Annahme Gewicht:** Die Teile haben 400 cm³. Voll gedruckt wären das ~500 g PLA. Angesetzt sind
+**250 g** (Wände + Infill). *Wenn ihr das echte Gewicht der Manta kennt, bitte in
+`MANTA_KG` (make_variants.py) eintragen und neu erzeugen.* Das Gewicht ist hier der entscheidende Faktor.
+
+**2. Sparringspartner mit perfekter Wahrnehmung.** `src/sumo_oracle_driver.py` fährt mit denselben Regeln
+wie unser Bot. Statt der Kamera bekommt er die exakten Sim-Positionen, also das, was ein fehlerfreies
+Netz liefern würde. Gegen diese Manta zu gewinnen ist der **schwierigste Fall**. Ein echtes Team sieht
+schlechter, reagiert langsamer und fährt eine andere Taktik.
+
+**3. Erkennung.** Wir haben 36 000 Bilder nur mit der Manta (schwarz und weiß) aufgenommen, eigener Bot
+mit Keil (`-p opponents:=opp_manta`). Ein Ordner mit 3 000 Bildern wurde nie trainiert und dient als Test:
+
+| Netz | erkannt | Abstandsfehler | Seitenfehler |
+|---|---|---|---|
+| v3 (Manta nie gesehen) | 97,3 % | 4,0 cm | 0,025 |
+| **v3m** (v3-Architektur + Manta-Daten) | **98,6 %** | **2,6 cm** | **0,014** |
+
+v3m ist auf allen anderen Gegnern gleich gut wie v3. Im Duell v3m gegen v3 steht es 34 : 38
+(48 Unentschieden), also gleich stark. **v3m ist jetzt `models/sumo_net.onnx`**,
+v3 liegt als `sumo_net_v3.onnx` daneben.
+
+**4. Kämpfe gegen die Manta** (Runden unser Bot : Manta; je die Hälfte auf beiden Seiten;
+alle mit Start-Check; Ballast = Gewicht in den Taschen des Keils):
+
+| Unser Bot | Netz | Ergebnis | |
+|---|---|---|---|
+| JetBot ohne Mod | v3 | 2 : 27 | chancenlos |
+| Rammbock | v3 | 4 : 14 | (nur eine Seite) |
+| Keil | v3 | 8 : 25 | |
+| Ballast 150 g ohne Keil | v3 | 10 : 26 | |
+| Keil + 150 g | v3 | 48 : 55 | ausgeglichen |
+| Keil + 150 g | v3m | 19 : 16 | |
+| Keil + 250 g | v3 | 66 : 39 | |
+| **Keil + 250 g** | **v3m** | **48 : 20** | **70 % der Entscheidungen**, p < 0,001 |
+| Keil + 320 g | v3 | 42 : 27 | |
+| Keil + 320 g | v3m | 24 : 12 | |
+| Keil + 250 g + Ausweichen (`dodge:=true`) | v3m | 6 : 34 | schlecht |
+
+**Was wir daraus lernen:**
+- **Gewicht schlägt Schaufel.** Beide Bots haben einen Keil mit Spitze knapp über dem Boden.
+  Wenn Keil gegen Keil frontal schiebt, gewinnt der Schwerere. Mit 150 g sind wir gegen die
+  (angenommen 250 g schwere) Manta etwa gleich auf. Ab **250 g** gewinnen wir klar. Mit 320 g
+  wird es nicht messbar besser (Unterschied im Rauschen), braucht aber Blei.
+- **Nicht ausweichen.** Die Manta dreht ihre Schaufel immer zu uns. Wer seitlich vorbei will,
+  zeigt ihr die eigene Flanke und fliegt raus (6 : 34).
+- Das Manta-Training verbessert die **Erkennung** (wichtig am echten Bot). Im Kampf bringt es
+  nur ein wenig, weil die Sim-Wahrnehmung schon vorher fast perfekt war.
+
+**Empfehlung gegen die Manta:** `keil_ballast` drucken, beide Taschen (2 × 24 × 50 × 20 mm = 48 cm³)
+**voll mit Stahlkugeln (~235 g)** oder mit **Bleischrot (~250 g reichen, voll ~340 g)** füllen.
+Netz v3m, Taktik wie bisher (frontal, kein Ausweichen). Vorher prüfen, ob es ein Gewichtslimit gibt.
+
+```bash
+# Kampf gegen die Manta ansehen (Manta fährt mit perfekter Wahrnehmung):
+ros2 launch jetbot_digitaltwin sumo.launch.py bot1:=jetbot_mod_keil_ballast250 bot2:=jetbot_mod_manta
+ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true -p use_sim_time:=true
+ros2 run jetbot_digitaltwin sumo_oracle_driver.py --ros-args -p robot:=jetbot_2 -p opponent:=jetbot_1 -p use_sim_time:=true
+ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p use_sim_time:=true
+# Manta-Daten sammeln (nur Manta als Gegner):
+ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p min_sep:=0.26 -p opponents:=opp_manta -p out_dir:=$HOME/sumo_dataset/m/w0
+```
 
 ## Eigene Daten erzeugen und neu trainieren
 

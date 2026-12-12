@@ -215,6 +215,8 @@ def main():
     n_total = node.declare_parameter('samples', 20000).value
     settle = node.declare_parameter('settle', 0.3).value     # sim seconds after teleport
     min_sep = float(node.declare_parameter('min_sep', MIN_SEP).value)   # 0.26 if our bot has a wedge
+    only = node.declare_parameter('opponents', '').value     # e.g. 'opp_manta': only these (name prefix)
+    choices = [n for n in PARK if n.startswith(only)] if only else list(PARK)
     os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     csv_path = os.path.join(out, 'labels.csv')
     new_file = not os.path.exists(csv_path)
@@ -246,7 +248,7 @@ def main():
     t0 = time.time()
     for i in range(start, start + n_total):
         sx, sy, syaw, ox, oy, oyaw, oz = sample_scene(min_sep)
-        opp = random.choice(list(PARK))
+        opp = random.choice(choices)
         poses = [pose_txt(SELF, sx, sy, Z_RING, syaw), pose_txt(opp, ox, oy, oz, oyaw)]
         poses += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
         before = stamp(frame_after(-1.0))

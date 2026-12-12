@@ -158,7 +158,8 @@ def augment(x, y, torch):
     R[:, 0, 0] = 1
     R[:, 1, 1], R[:, 1, 2] = sat * torch.cos(th), -sat * torch.sin(th)
     R[:, 2, 1], R[:, 2, 2] = sat * torch.sin(th), sat * torch.cos(th)
-    x = torch.einsum('nij,njhw->nihw', torch.linalg.inv(T) @ R @ T, x)
+    Ti = torch.linalg.inv(T.cpu().double()).float().to(dev)                    # constant; GPU inverse can fail (cusolver)
+    x = torch.einsum('nij,njhw->nihw', Ti @ R @ T, x)
     x = x * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.5, 1.5)              # brightness
     x = x * torch.empty(n, 3, 1, 1, device=dev).uniform_(0.8, 1.2)              # white balance
     m = x.mean((1, 2, 3), keepdim=True)
@@ -241,11 +242,13 @@ def main():
     idx = idx[opp[idx] != a.holdout]
     val, tr = idx[:len(idx) // 10], idx[len(idx) // 10:]
     print('train %d  val %d  holdout %d (%s)' % (len(tr), len(val), len(held), a.holdout or '-'))
-    X = torch.from_numpy(imgs).to(dev)   # uint8 on GPU, ~5 GB per 100k images
+    X = torch.from_numpy(imgs)           # uint8, ~3.7 GB per 100k images: on the GPU if it fits
+    if dev == 'cuda' and X.nbytes < 0.6 * torch.cuda.mem_get_info()[0]:
+        X = X.to(dev)
     Y = torch.from_numpy(y).to(dev)
 
     def batch(ids):
-        return X[ids].permute(0, 3, 1, 2).float() / 255.0, Y[ids]
+        return X[ids.to(X.device)].to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255.0, Y[ids]
 
     def evaluate(model, ids):
         model.eval()

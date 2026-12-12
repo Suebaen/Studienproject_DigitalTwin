@@ -17,6 +17,7 @@ install(
     src/sumo_train.py
     src/sumo_referee.py
     src/sumo_tournament.py
+    src/sumo_oracle_driver.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -63,7 +63,45 @@ VARIANTS = {
     'mod_keil_ballast': dict(rgb='0.05 0.05 0.05', camera=True, mu=PLA_MU,  # wedge + 150 g steel in front of the axle
                              boxes=[KEIL], mass=('%.4f 0 %.4f' % (FRONT + 0.02, G + 0.010), 0.06 + 0.15)),
 }
+for _g in (250, 320):     # more ballast in the same pockets (48 cm3: steel nuts ~220 g, lead shot ~320 g)
+    VARIANTS['mod_keil_ballast%d' % _g] = dict(VARIANTS['mod_keil_ballast'], mass=('%.4f 0 %.4f' % (FRONT + 0.02, G + 0.010), 0.06 + _g / 1000.0))
 
+
+# ---- the team's Manta (jetbot-ag/addons/manta), the opponent to beat ----
+# Look: the original STLs (gazebo/models/manta_meshes). Physics: boxes along the contours
+# (mesh-on-mesh contacts are unstable in Gazebo). CAD frame: mm, front = -X, Z = 0 ground;
+# sim: x = -X/1000 - 0.005 (mount web X = -72 sits on the chassis front), z = Z/1000 + G.
+MANTA_KG = 0.25        # 400 cm3 of PLA; ~250 g printed with walls + infill (solid would be ~500 g)
+MANTA_PARTS = ('Schaufel', 'Panzer', 'Radhaus_Links', 'Radhaus_Rechts', 'Heckkeil')
+
+
+def _cad(X, Z):
+    return -X / 1000.0 - 0.005, Z / 1000.0 + G
+
+
+def _plate(X1, Z1, X2, Z2, width):
+    """Thin plate from CAD point (X1, Z1) to (X2, Z2), 3 mm thick."""
+    (x1, z1), (x2, z2) = _cad(X1, Z1), _cad(X2, Z2)
+    pitch = math.atan2(z2 - z1, x1 - x2)                  # +pitch = front end lower
+    return ('%.4f 0 %.4f 0 %.4f 0' % ((x1 + x2) / 2, (z1 + z2) / 2 + 0.0015, pitch),
+            '%.4f %.4f 0.003' % (math.hypot(x2 - x1, z2 - z1), width))
+
+
+MANTA_BOXES = [
+    _plate(-150, 1, -110, 12, 0.176),                       # shovel, flat lower part (concave blade)
+    _plate(-110, 12, -75, 52, 0.170),                       # shovel, steep upper part
+    ('%.4f 0.0865 %.4f 0 0 0' % (0.105, G + 0.024), '0.075 0.003 0.044'),    # shovel side cheeks
+    ('%.4f -0.0865 %.4f 0 0 0' % (0.105, G + 0.024), '0.075 0.003 0.044'),
+    _plate(100, 1, 75, 52, 0.126),                          # rear wedge
+    ('%.4f 0.0705 %.4f 0 0 0' % (0.010, G + 0.0415), '0.114 0.003 0.077'),   # wheel arches
+    ('%.4f -0.0705 %.4f 0 0 0' % (0.010, G + 0.0415), '0.114 0.003 0.077'),
+    ('%.4f 0 %.4f 0 0 0' % (-0.005, G + 0.0835), '0.154 0.100 0.087'),      # armour roof
+]
+MANTA_MASS = ('%.4f 0 %.4f' % (0.040, G + 0.036), MANTA_KG)  # volume-weighted centroid of the parts
+for _n, _rgb, _cam in (('manta_b', '0.05 0.05 0.05', False), ('manta_w', '0.92 0.92 0.92', False),
+                       ('mod_manta', '0.92 0.92 0.92', True)):
+    VARIANTS[_n] = dict(rgb=_rgb, camera=_cam, mu=PLA_MU, boxes=MANTA_BOXES, hide_boxes=True,
+                        meshes=MANTA_PARTS, mass=MANTA_MASS)
 
 N_RANDOM = 16
 
@@ -132,7 +170,7 @@ def update_world_garage():
     names = [n for n, v in VARIANTS.items() if not v.get('camera')]
     inc = ''.join('    <include>\n      <uri>model://jetbot_%s</uri>\n      <name>opp_%s</name>\n'
                   '      <pose>%.2f %.2f -1.99 0 0 0</pose>\n    </include>\n'
-                  % (n, n, -5.0 + 0.45 * (i % 9), -3.5 + 0.5 * (i // 9)) for i, n in enumerate(names))
+                  % (n, n, -5.0 + 0.45 * (i % 9), -3.6 + 0.4 * (i // 9)) for i, n in enumerate(names))
     new = re.sub(r'(    <!-- garage begin -->\n).*?(    <!-- garage end -->)', lambda m: m.group(1) + inc + m.group(2),
                  text, flags=re.S)
     assert new != text or inc in text, 'garage markers missing in world file'
@@ -146,11 +184,16 @@ def boxes_xml(v):
     out = []
     for i, (pose, size) in enumerate(v['boxes']):
         geo = '<geometry><box><size>%s</size></box></geometry>' % size
-        out.append(
-            '      <collision name="addon_%d_collision"><pose>%s</pose>%s%s</collision>\n'
-            '      <visual name="addon_%d"><pose>%s</pose>%s\n'
-            '        <material><ambient>%s 1</ambient><diffuse>%s 1</diffuse></material>\n'
-            '      </visual>\n' % (i, pose, geo, surf, i, pose, geo, rgb, rgb))
+        out.append('      <collision name="addon_%d_collision"><pose>%s</pose>%s%s</collision>\n' % (i, pose, geo, surf))
+        if not v.get('hide_boxes'):
+            out.append('      <visual name="addon_%d"><pose>%s</pose>%s\n'
+                       '        <material><ambient>%s 1</ambient><diffuse>%s 1</diffuse></material>\n'
+                       '      </visual>\n' % (i, pose, geo, rgb, rgb))
+    for part in v.get('meshes', ()):                    # CAD meshes: mm, front = -X -> scale + turn 180 deg
+        out.append('      <visual name="mesh_%s"><pose>-0.005 0 %.3f 0 0 3.14159265</pose>\n'
+                   '        <geometry><mesh><uri>model://manta_meshes/manta_%s.stl</uri><scale>0.001 0.001 0.001</scale></mesh></geometry>\n'
+                   '        <material><ambient>%s 1</ambient><diffuse>%s 1</diffuse></material>\n'
+                   '      </visual>\n' % (part, G, part, rgb, rgb))
     return ''.join(out)
 
 
