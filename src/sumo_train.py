@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Train the camera-only sumo net on a dataset from sumo_dataset_collector.py
+and export it to ONNX for the Jetson (runs there with plain OpenCV, no torch).
+
+    python3 sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx
+
+Net: small CNN, 128x128 RGB in (0..1, centre-cropped square), 4 outputs:
+  [opp_visible logit, opp_x (-1..1), opp_dist / 1.5, edge_dist / 1.5]
+Small on purpose: ~20 MFLOPs, a few ms on the Nano CPU inside the ROS container.
+"""
+import argparse
+import csv
+import math
+import os
+
+import cv2
+import numpy as np
+
+SIZE = 128
+SCALE = 1.5          # dist / edge normalisation (= EDGE_MAX in the collector)
+
+
+HALF_FOV = 2.7925268 / 2   # camera horizontal_fov / 2 (model.sdf)
+FISHEYE = 224
+_maps = {}
+
+
+def sim_to_fisheye(img, half_fov=HALF_FOV, out=FISHEYE):
+    """Gazebo pinhole (square, horizontal_fov = 2*half_fov) -> equidistant fisheye with the
+    same horizontal FOV, like the real wide-angle lens: pixel offset ~ angle, not tan(angle).
+    Outside the pinhole's view (> ~80 deg) stays black, like a fisheye's corners."""
+    h, w = img.shape[:2]
+    key = (h, w, half_fov, out)
+    if key not in _maps:
+        c = (out - 1) / 2.0
+        u, v = np.meshgrid(np.arange(out) - c, np.arange(out) - c)
+        theta = np.hypot(u, v) / (out / 2.0) * half_fov          # equidistant: r = f * theta
+        rs = (w / 2.0) / math.tan(half_fov) * np.tan(np.minimum(theta, 1.55))
+        phi = np.arctan2(v, u)
+        mx = (w - 1) / 2.0 + rs * np.cos(phi)
+        my = (h - 1) / 2.0 + rs * np.sin(phi)
+        bad = theta >= 1.55
+        mx[bad], my[bad] = -1, -1
+        _maps[key] = (mx.astype(np.float32), my.astype(np.float32))
+    mx, my = _maps[key]
+    return cv2.remap(img, mx, my, cv2.INTER_AREA if w > out * 2 else cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_CONSTANT)
+
+
+def prep(img_bgr):
+    """Centre square crop + resize -> HxWx3 uint8 RGB. Same for sim and real camera."""
+    h, w = img_bgr.shape[:2]
+    s = min(h, w)
+    y, x = (h - s) // 2, (w - s) // 2
+    img = cv2.resize(img_bgr[y:y + s, x:x + s], (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+    return img[:, :, ::-1]
+
+
+def build_model():
+    import torch.nn as nn
+
+    def block(i, o, k):
+        return [nn.Conv2d(i, o, k, 2, k // 2, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True)]
+
+    class Net(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.f = nn.Sequential(*block(3, 16, 5), *block(16, 32, 3), *block(32, 64, 3),
+                                   *block(64, 96, 3), *block(96, 128, 3))      # 128 -> 4x4
+            self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128 * 16, 128),
+                                      nn.ReLU(inplace=True), nn.Linear(128, 4))
+
+        def forward(self, x):                      # x: N,3,128,128 RGB in 0..1
+            return self.head(self.f((x - 0.5) * 2.0))
+    return Net()
+
+
+def load(data):
+    """Decode all images once into a uint8 cache (N,128,128,3) next to the dataset."""
+    rows = [r for r in csv.DictReader(open(os.path.join(data, 'labels.csv')))
+            if r.get('opponent')]      # skip a half-written last line while the collector runs
+    cache = os.path.join(data, 'cache_%d_%d.npy' % (SIZE, len(rows)))
+    if os.path.exists(cache):
+        imgs = np.load(cache, mmap_mode='r')
+    else:
+        imgs = np.lib.format.open_memmap(cache, 'w+', np.uint8, (len(rows), SIZE, SIZE, 3))
+        for i, r in enumerate(rows):
+            imgs[i] = prep(cv2.imread(os.path.join(data, 'images', r['image'])))
+            if i % 5000 == 0:
+                print('caching', i, '/', len(rows))
+        imgs.flush()
+    y = np.array([[float(r['opp_visible']), float(r['opp_x']),
+                   float(r['opp_dist']) / SCALE, float(r['edge_dist']) / SCALE] for r in rows],
+                 np.float32)
+    y[:, 2] = np.minimum(y[:, 2], 1.0)
+    return imgs, y
+
+
+def augment(x, y, torch):
+    """Sim -> real robustness: colour, brightness, blur, noise, mirror. x: N,3,H,W float 0..1."""
+    n = x.shape[0]
+    dev = x.device
+    x = x * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.5, 1.5)              # brightness
+    x = x * torch.empty(n, 3, 1, 1, device=dev).uniform_(0.8, 1.2)              # white balance
+    m = x.mean((1, 2, 3), keepdim=True)
+    x = (x - m) * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.6, 1.4) + m    # contrast
+    blur = torch.rand(n, device=dev) < 0.3
+    if blur.any():
+        x[blur] = torch.nn.functional.avg_pool2d(x[blur], 3, 1, 1)
+    x = x + torch.randn_like(x) * torch.empty(n, 1, 1, 1, device=dev).uniform_(0, 0.05)
+    flip = torch.rand(n, device=dev) < 0.5                                       # mirror -> opp_x flips
+    x[flip] = x[flip].flip(3)
+    y = y.clone()
+    y[flip, 1] = -y[flip, 1]
+    return x.clamp(0, 1), y
+
+
+def loss_fn(out, y, torch):
+    F = torch.nn.functional
+    vis = y[:, 0]
+    l_vis = F.binary_cross_entropy_with_logits(out[:, 0], vis)
+    l_x = (F.smooth_l1_loss(out[:, 1], y[:, 1], reduction='none', beta=0.1) * vis).sum() / vis.sum().clamp(min=1)
+    l_d = (F.l1_loss(out[:, 2], y[:, 2], reduction='none') * vis).sum() / vis.sum().clamp(min=1)
+    l_e = F.l1_loss(out[:, 3], y[:, 3])
+    return l_vis + 2 * l_x + l_d + l_e
+
+
+def main():
+    import torch
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--data', nargs='+', default=[os.path.expanduser('~/sumo_dataset')],
+                    help='one or more collector out_dirs (e.g. one per parallel sim)')
+    ap.add_argument('--out', default='sumo_net.onnx')
+    ap.add_argument('--epochs', type=int, default=40)
+    ap.add_argument('--batch', type=int, default=256)
+    a = ap.parse_args()
+
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    parts = [load(d) for d in a.data]
+    imgs = np.concatenate([p[0] for p in parts])
+    y = np.concatenate([p[1] for p in parts])
+    n = len(y)
+    idx = np.random.RandomState(0).permutation(n)
+    val, tr = idx[:n // 10], idx[n // 10:]
+    X = torch.from_numpy(imgs).to(dev)   # uint8 on GPU, ~5 GB per 100k images
+    Y = torch.from_numpy(y).to(dev)
+
+    def batch(ids):
+        return X[ids].permute(0, 3, 1, 2).float() / 255.0, Y[ids]
+
+    model = build_model().to(dev)
+    opt = torch.optim.AdamW(model.parameters(), 2e-3, weight_decay=1e-4)
+    steps = a.epochs * (len(tr) // a.batch)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps)
+    best = 1e9
+    pth = os.path.splitext(a.out)[0] + '.pth'
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    for ep in range(a.epochs):
+        model.train()
+        perm = torch.from_numpy(np.random.permutation(tr)).to(dev)
+        for i in range(len(tr) // a.batch):
+            xb, yb = augment(*batch(perm[i * a.batch:(i + 1) * a.batch]), torch)
+            loss = loss_fn(model(xb), yb, torch)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sched.step()
+        model.eval()
+        outs, vl = [], 0.0
+        with torch.no_grad():
+            for i in range(0, len(val), 1024):
+                xb, yb = batch(torch.from_numpy(val[i:i + 1024]).to(dev))
+                o = model(xb)
+                vl += loss_fn(o, yb, torch).item() * len(yb)
+                outs.append(o)
+        o, yv = torch.cat(outs), Y[torch.from_numpy(val).to(dev)]
+        vis = yv[:, 0] > 0.5
+        acc = ((o[:, 0] > 0) == vis).float().mean().item()
+        x_err = (o[vis, 1] - yv[vis, 1]).abs().mean().item()
+        d_err = ((o[vis, 2] - yv[vis, 2]).abs().mean() * SCALE).item()
+        e_err = ((o[:, 3] - yv[:, 3]).abs().mean() * SCALE).item()
+        vl /= len(val)
+        print('ep %2d  loss %.4f  vis_acc %.3f  x_err %.3f  dist_err %.3fm  edge_err %.3fm'
+              % (ep, vl, acc, x_err, d_err, e_err), flush=True)
+        if vl < best:
+            best = vl
+            torch.save(model.state_dict(), pth)
+
+    model.load_state_dict(torch.load(pth))
+    model.eval().cpu()
+    torch.onnx.export(model, torch.zeros(1, 3, SIZE, SIZE), a.out, opset_version=11,
+                      input_names=['image'], output_names=['out'], dynamo=False)
+    # parity check: the Jetson runs this file with cv2.dnn, so check cv2.dnn == torch
+    net = cv2.dnn.readNetFromONNX(a.out)
+    xb = torch.from_numpy(np.ascontiguousarray(imgs[val[:16]])).permute(0, 3, 1, 2).float() / 255.0
+    with torch.no_grad():
+        ref = model(xb).numpy()
+    net.setInput(xb.numpy())
+    assert np.allclose(net.forward(), ref, atol=1e-3), 'cv2.dnn output differs from torch'
+    print('exported', a.out, '(cv2.dnn parity ok), best val loss %.4f' % best)
+
+
+if __name__ == '__main__':
+    main()

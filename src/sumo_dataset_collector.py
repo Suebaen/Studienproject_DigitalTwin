@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Generate a labelled camera dataset for JetBot sumo in Gazebo.
+
+Needs the sim running:  ros2 launch jetbot_digitaltwin sumo.launch.py
+
+Loop: teleport jetbot_1 (camera) and one random opponent (plain JetBot or an
+armored variant) to random poses, wait for a fresh camera frame, save it and
+label it from the known poses. The robot itself later only sees the image.
+
+    ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p samples:=20000 -p out_dir:=$HOME/sumo_dataset
+
+Labels (labels.csv), all from jetbot_1's point of view:
+  opp_visible  1 if the opponent is inside the ring AND inside the camera FOV
+  opp_x        opponent bearing in the image, -1 = left edge .. +1 = right edge (0 if not visible)
+  opp_dist     camera -> opponent centre in m
+  edge_dist    m from the front bumper to the ring edge straight ahead (capped at EDGE_MAX)
+
+Self-check of the label geometry (no ROS needed):  python3 sumo_dataset_collector.py --selftest
+"""
+import csv
+import math
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sumo_train import HALF_FOV, sim_to_fisheye  # noqa: E402
+
+# Must match gazebo/worlds/jetbot_labor.sdf and gazebo/models/jetbot/model.sdf
+WORLD = 'jetbot_labor'
+RING_C = (-2.2, 0.5)
+RING_R = 0.75
+PLAY_R = 0.66                      # robot centre radius that keeps the wheels on the ring
+CAM_X = 0.078                      # camera ahead of the wheel axis
+FRONT = 0.07                       # front bumper ahead of the wheel axis
+MIN_SEP = 0.17                     # closer than this the robots overlap
+EDGE_MAX = 1.5
+Z_RING, Z_FLOOR = 0.012, 0.002
+
+SELF = 'jetbot_1'
+# opponent -> parking pose in the garage under the floor (see world file)
+PARK = {'jetbot_2': (-1.2, -3.0, -1.99), 'opp_wedge': (-4.0, -3.0, -1.99),
+        'opp_armor': (-3.4, -3.0, -1.99), 'opp_skirt': (-2.8, -3.0, -1.99),
+        'opp_mast': (-2.2, -3.0, -1.99)}
+
+
+def wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def labels(sx, sy, syaw, ox, oy):
+    cx, cy = sx + CAM_X * math.cos(syaw), sy + CAM_X * math.sin(syaw)
+    dist = math.hypot(ox - cx, oy - cy)
+    bearing = wrap(math.atan2(oy - cy, ox - cx) - syaw)          # + = left
+    in_ring = math.hypot(ox - RING_C[0], oy - RING_C[1]) < RING_R
+    visible = in_ring and abs(bearing) < HALF_FOV * 0.95
+    opp_x = max(-1.0, min(1.0, -bearing / HALF_FOV)) if visible else 0.0
+    # ray from robot centre along heading -> ring circle (robot is inside, take + root)
+    px, py = sx - RING_C[0], sy - RING_C[1]
+    dx, dy = math.cos(syaw), math.sin(syaw)
+    pd = px * dx + py * dy
+    t = -pd + math.sqrt(max(0.0, pd * pd - (px * px + py * py - RING_R * RING_R)))
+    edge = max(0.0, min(EDGE_MAX, t - FRONT))
+    return int(visible), opp_x, dist, edge
+
+
+def in_ring_point(rmax, rmin=0.0):
+    r = math.sqrt(random.uniform(rmin ** 2, rmax ** 2))
+    a = random.uniform(-math.pi, math.pi)
+    return RING_C[0] + r * math.cos(a), RING_C[1] + r * math.sin(a), a
+
+
+def sample_scene():
+    """Return (sx, sy, syaw, ox, oy, oyaw, oz)."""
+    while True:
+        if random.random() < 0.2:                 # near the edge, facing outwards
+            sx, sy, a = in_ring_point(PLAY_R, 0.45)
+            syaw = a + random.uniform(-1.0, 1.0)
+        else:
+            sx, sy, _ = in_ring_point(PLAY_R)
+            syaw = random.uniform(-math.pi, math.pi)
+        mode, oz = random.random(), Z_RING
+        if mode < 0.55:                           # opponent somewhere in view
+            b, d = random.uniform(-HALF_FOV, HALF_FOV), random.uniform(MIN_SEP, 1.4)
+            ox, oy = sx + d * math.cos(syaw + b), sy + d * math.sin(syaw + b)
+            if math.hypot(ox - RING_C[0], oy - RING_C[1]) > PLAY_R:
+                continue
+        elif mode < 0.9:                          # anywhere in the ring
+            ox, oy, _ = in_ring_point(PLAY_R)
+        else:                                     # already pushed out (= won, stop chasing)
+            ox, oy, _ = in_ring_point(1.4, 0.85)
+            oz = Z_FLOOR
+        if math.hypot(ox - sx, oy - sy) >= MIN_SEP:
+            return sx, sy, syaw, ox, oy, random.uniform(-math.pi, math.pi), oz
+
+
+def pose_txt(name, x, y, z, yaw):
+    return ('pose {name: "%s" position {x: %f y: %f z: %f} orientation {z: %f w: %f}}'
+            % (name, x, y, z, math.sin(yaw / 2), math.cos(yaw / 2)))
+
+
+def set_poses(poses):
+    # Fortress (Humble) ships "ign", Harmonic (Jazzy) ships "gz"
+    tool, pkg = ('ign', 'ignition') if shutil.which('ign') else ('gz', 'gz')
+    cmd = [tool, 'service', '-s', '/world/%s/set_pose_vector' % WORLD,
+           '--reqtype', pkg + '.msgs.Pose_V', '--reptype', pkg + '.msgs.Boolean',
+           '--timeout', '5000', '--req', ' '.join(poses)]
+    for _ in range(5):          # under heavy load the call can time out -> retry, never label a stale frame
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        if 'data: true' in r.stdout:
+            return
+    raise RuntimeError('set_pose_vector failed: ' + r.stdout.strip())
+
+
+def selftest():
+    c = RING_C
+    # robot in centre looking +x, opponent 0.5 m straight ahead
+    v, x, d, e = labels(c[0], c[1], 0.0, c[0] + 0.5, c[1])
+    assert v == 1 and abs(x) < 1e-9 and abs(d - (0.5 - CAM_X)) < 1e-9
+    assert abs(e - (RING_R - FRONT)) < 1e-9
+    # opponent to the left (+y) -> negative image x
+    assert labels(c[0], c[1], 0.0, c[0] + 0.3, c[1] + 0.2)[1] < 0
+    # opponent behind -> not visible
+    assert labels(c[0], c[1], 0.0, c[0] - 0.4, c[1])[0] == 0
+    # opponent outside the ring -> not visible even if in front
+    assert labels(c[0], c[1], 0.0, c[0] + 0.9, c[1])[0] == 0
+    # facing the edge from 0.6 m out
+    assert abs(labels(c[0] + 0.6, c[1], 0.0, c[0], c[1] + 0.5)[3] - (0.15 - FRONT)) < 1e-9
+    for _ in range(1000):
+        s = sample_scene()
+        assert math.hypot(s[0] - c[0], s[1] - c[1]) <= PLAY_R + 1e-9
+        assert math.hypot(s[3] - s[0], s[4] - s[1]) >= MIN_SEP
+    print('selftest ok')
+
+
+def main():
+    import cv2
+    import numpy as np
+    import rclpy
+    from rclpy.node import Node
+    from sensor_msgs.msg import Image
+
+    rclpy.init()
+    node = Node('sumo_dataset_collector')
+    out = os.path.expanduser(node.declare_parameter('out_dir', '~/sumo_dataset').value)
+    n_total = node.declare_parameter('samples', 20000).value
+    settle = node.declare_parameter('settle', 0.3).value     # sim seconds after teleport
+    os.makedirs(os.path.join(out, 'images'), exist_ok=True)
+    csv_path = os.path.join(out, 'labels.csv')
+    new_file = not os.path.exists(csv_path)
+    f = open(csv_path, 'a', newline='')
+    w = csv.writer(f)
+    if new_file:
+        w.writerow(['image', 'opp_visible', 'opp_x', 'opp_dist', 'edge_dist', 'opponent'])
+    start = len(os.listdir(os.path.join(out, 'images')))       # resume
+
+    last = {}
+
+    def on_img(msg):
+        last['msg'] = msg
+    node.create_subscription(Image, '/%s/camera/image_raw' % SELF, on_img, 1)
+
+    def stamp(m):
+        return m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+
+    def frame_after(t, timeout=5.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            rclpy.spin_once(node, timeout_sec=0.05)
+            m = last.get('msg')
+            if m is not None and stamp(m) > t:
+                return m
+        raise RuntimeError('no camera frame - is sumo.launch.py running?')
+
+    t0 = time.time()
+    for i in range(start, start + n_total):
+        sx, sy, syaw, ox, oy, oyaw, oz = sample_scene()
+        opp = random.choice(list(PARK))
+        poses = [pose_txt(SELF, sx, sy, Z_RING, syaw), pose_txt(opp, ox, oy, oz, oyaw)]
+        poses += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
+        before = stamp(frame_after(-1.0))
+        set_poses(poses)
+        m = frame_after(before + settle)
+        img = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, 3)
+        if m.encoding == 'rgb8':
+            img = img[:, :, ::-1]
+        name = '%07d.png' % i
+        cv2.imwrite(os.path.join(out, 'images', name), sim_to_fisheye(img))
+        v, x, d, e = labels(sx, sy, syaw, ox, oy)
+        w.writerow([name, v, '%.4f' % x, '%.4f' % d, '%.4f' % e, opp])
+        if i % 100 == 0:
+            f.flush()
+            node.get_logger().info('%d/%d  %.1f img/s' % (
+                i - start, n_total, (i - start + 1) / (time.time() - t0)))
+    f.close()
+    rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    if '--selftest' in sys.argv:
+        selftest()
+    else:
+        main()

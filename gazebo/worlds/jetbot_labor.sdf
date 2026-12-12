@@ -5,6 +5,9 @@
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
     <gravity>0 0 -9.81</gravity>
     <scene>
       <ambient>0.65 0.65 0.65 1</ambient>
@@ -2563,11 +2566,67 @@
       </link>
     </model>
 
-    <!-- Default JetBot -->
+    <!-- Sumo ring: black surface, white border, 1.5 m diameter, 1 cm high.
+         Centre/radius are also used by src/sumo_dataset_collector.py -->
+    <model name="sumo_ring">
+      <static>true</static>
+      <pose>-2.2 0.5 0.005 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><cylinder><radius>0.75</radius><length>0.01</length></cylinder></geometry>
+        </collision>
+        <visual name="border">
+          <geometry><cylinder><radius>0.75</radius><length>0.01</length></cylinder></geometry>
+          <material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse></material>
+        </visual>
+        <visual name="surface">
+          <pose>0 0 0.0005 0 0 0</pose>
+          <geometry><cylinder><radius>0.70</radius><length>0.01</length></cylinder></geometry>
+          <material><ambient>0.03 0.03 0.03 1</ambient><diffuse>0.03 0.03 0.03 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Two JetBots facing each other in the ring -->
     <include>
       <uri>model://jetbot</uri>
       <name>jetbot_1</name>
-      <pose>-5.40 3.70 0.01 0 0 0</pose>
+      <pose>-2.6 0.5 0.012 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot</uri>
+      <name>jetbot_2</name>
+      <pose>-1.8 0.5 0.012 0 0 3.141593</pose>
+    </include>
+
+    <!-- Garage under the floor: armored opponent variants wait here (invisible)
+         until sumo_dataset_collector.py teleports one into the ring -->
+    <model name="garage">
+      <static>true</static>
+      <pose>-2.5 -3.0 -2.05 0 0 0</pose>
+      <link name="link">
+        <collision name="collision"><geometry><box><size>4 1 0.1</size></box></geometry></collision>
+      </link>
+    </model>
+    <include>
+      <uri>model://jetbot_wedge</uri>
+      <name>opp_wedge</name>
+      <pose>-4.00 -3.0 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_armor</uri>
+      <name>opp_armor</name>
+      <pose>-3.40 -3.0 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_skirt</uri>
+      <name>opp_skirt</name>
+      <pose>-2.80 -3.0 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_mast</uri>
+      <name>opp_mast</name>
+      <pose>-2.20 -3.0 -1.99 0 0 0</pose>
     </include>
 
   </world>
