@@ -41,7 +41,11 @@ def main():
             poses[t.child_frame_id] = (t.transform.translation.x, t.transform.translation.y)
     node.create_subscription(TFMessage, '/sumo/poses', on_pose, 10)
 
+    # out = touches the floor outside the white circle: centre closer than half the wheel track to the edge
+    out_margin = float(node.declare_parameter('out_margin', 0.06).value)
     score = {SELF: 0, opp: 0, 'draw': 0}
+    while node.get_clock().now().nanoseconds == 0:             # use_sim_time: wait for the first /clock
+        rclpy.spin_once(node, timeout_sec=0.1)
     for r in range(rounds):
         a = random.uniform(-math.pi, math.pi)                  # start line orientation
         p1 = (RING_C[0] - 0.3 * math.cos(a), RING_C[1] - 0.3 * math.sin(a))
@@ -63,12 +67,12 @@ def main():
                 continue                                      # let the teleport settle
             start = start or dict(poses)
             out = [n for n in (SELF, opp)
-                   if math.hypot(poses[n][0] - RING_C[0], poses[n][1] - RING_C[1]) > RING_R]
+                   if math.hypot(poses[n][0] - RING_C[0], poses[n][1] - RING_C[1]) > RING_R - out_margin]
             if out:
                 winner = 'draw' if len(out) == 2 else (opp if out[0] == SELF else SELF)
                 break
         moved = max(math.hypot(poses[n][0] - start[n][0], poses[n][1] - start[n][1]) for n in start) if start else 0
-        if winner == 'draw' and moved < 0.02:
+        if winner == 'draw' and now() - t0 >= timeout and moved < 0.02:
             # nobody moved a whole round: drivers not running or a lost ign-transport connection
             # (cmd_vel never reaches DiffDrive under heavy load). Don't count it as a draw.
             node.get_logger().error('round %d: no robot moved - drivers running? restart the sim' % (r + 1))
