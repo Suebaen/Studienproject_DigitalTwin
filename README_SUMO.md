@@ -38,6 +38,8 @@ Auf dem echten JetBot (im Jazzy-Container, neben `jetbot_camera_node.py` und
 python3 sumo_driver_node.py --ros-args -p model:=/jetbot/sumo_net.onnx
 ```
 
+Fehlen im Container OpenCV oder numpy: `apt install python3-opencv` (zieht numpy mit).
+
 Der Node liest `/camera/image_raw` und schreibt `/cmd_vel` – genau die Topics
 der vorhandenen Treiber. Er braucht nur `rclpy`, `numpy` und `opencv`,
 **kein PyTorch** und keine GPU. Fällt er aus, hält der Watchdog des
