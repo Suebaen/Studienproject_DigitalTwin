@@ -32,6 +32,7 @@ def main():
     rounds = node.declare_parameter('rounds', 20).value
     opp = node.declare_parameter('opponent', 'jetbot_2').value     # any name from PARK
     timeout = node.declare_parameter('timeout', 30.0).value
+    random.seed(node.declare_parameter('seed', 1).value)            # same start positions -> fair A/B tests
     poses = {}
 
     def on_pose(msg):

@@ -56,9 +56,14 @@ class SumoDriver(Node):
         self.search_w = float(p('search_w', 2.0).value)
         self.vis_thresh = float(p('vis_thresh', 0.5).value)
         self.back_time = float(p('back_time', 0.5).value)     # s of backing off after seeing the edge
+        self.stuck_time = float(p('stuck_time', 1.5).value)   # s of pushing in contact before wiggling (0 = never)
+        self.contact_dist = float(p('contact_dist', 0.16).value)  # m camera -> opponent centre when touching
+        self.wiggle_w = float(p('wiggle_w', 3.0).value)       # rad/s turn while wiggling
+        self.wiggle_period = float(p('wiggle_period', 0.6).value)
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> fisheye like the collector
         self.last_side = 1.0
         self.back_until = 0.0
+        self.ram_since = None
         self.last_log = 0.0
         self.pub = self.create_publisher(Twist, 'cmd_vel', 1)
         self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
@@ -93,7 +98,18 @@ def decide(s, vis, ox, dist, edge, now):
     if vis:
         s.last_side = -1.0 if ox > 0 else 1.0
     if vis and dist < s.push_dist:
+        # head-on pushes between equal robots stall (same weight, same grip). If ramming
+        # takes longer than stuck_time, wiggle: shift the contact point to twist them loose.
+        if dist > s.contact_dist:
+            s.ram_since = None
+        elif s.ram_since is None:
+            s.ram_since = now
+        t = now - s.ram_since if s.ram_since is not None else 0.0
+        if s.stuck_time > 0 and t > s.stuck_time:
+            phase = int((t - s.stuck_time) / (s.wiggle_period / 2)) % 2
+            return s.max_speed, s.wiggle_w * (1 if phase else -1)
         return s.max_speed, -s.kp * ox
+    s.ram_since = None
     if now < s.back_until:
         return -0.15, s.search_w * s.last_side
     if edge < s.edge_stop:
@@ -107,9 +123,15 @@ def decide(s, vis, ox, dist, edge, now):
 def selftest():
     class S(object):
         max_speed, cruise, kp, push_dist, edge_stop, search_w, back_time = 0.35, 0.25, 2.5, 0.35, 0.12, 2.0, 0.5
-        last_side, back_until = 1.0, 0.0
+        last_side, back_until, ram_since = 1.0, 0.0, None
+        stuck_time, wiggle_w, wiggle_period, contact_dist = 1.5, 3.0, 0.6, 0.16
     s = S()
     assert decide(s, True, 0.0, 0.2, 0.05, 0.0) == (0.35, 0.0)        # close opponent: ram, even at the edge
+    assert decide(s, True, 0.0, 0.25, 0.5, 5.0) == (0.35, 0.0)        # not touching yet: never wiggle
+    assert decide(s, True, 0.0, 0.1, 0.5, 6.0) == (0.35, 0.0)         # contact, still ramming
+    assert decide(s, True, 0.0, 0.1, 0.5, 7.6)[1] == -3.0             # stuck -> wiggle ...
+    assert decide(s, True, 0.0, 0.1, 0.5, 7.9)[1] == 3.0              # ... the other way
+    s.ram_since = None
     v, w = decide(s, True, 0.5, 0.8, 1.0, 0.0)
     assert v > 0 and w < 0                                             # opponent right -> turn right (w < 0)
     v, w = decide(s, False, 0.0, 0.0, 0.05, 1.0)

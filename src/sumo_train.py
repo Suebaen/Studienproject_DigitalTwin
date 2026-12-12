@@ -6,7 +6,7 @@ and export it to ONNX for the Jetson (runs there with plain OpenCV, no torch).
 
 Net: small CNN, 128x96 RGB in (0..1, 4:3 like the real camera's 640x480), 4 outputs:
   [opp_visible logit, opp_x (-1..1), opp_dist / 1.5, edge_dist / 1.5]
-Small on purpose: ~15 MFLOPs, a few ms on the Nano CPU inside the ROS container.
+Small on purpose: 0.39 M params, 15 M multiply-adds (ResNet-18: 1.8 G), a few ms on the Nano CPU.
 """
 import argparse
 import csv

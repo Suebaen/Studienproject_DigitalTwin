@@ -48,3 +48,5 @@ Das Modell stammt aus dem Waveshare-Wiki: https://www.waveshare.com/wiki/JetBot_
 – dort unter Resourcen "JetBot 3D Drawing" (STEP-Datei, mit FreeCAD in STL-Teile zerlegt).
 
 Fehlt eine der STL-Dateien in `meshes/`, zeigt RViz automatisch das eigene Box-Modell.
+
+Sumo-Modus (zwei JetBots, Ring, kamerabasiertes Schieben): siehe [README_SUMO.md](README_SUMO.md).
