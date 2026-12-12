@@ -60,8 +60,11 @@ def prep(img_bgr):
     return img
 
 
-def build_model(n_out=4):
+def build_model(n_out=4, width=1.0, extra=0):
+    """width: channel multiplier, extra: additional stride-1 3x3 blocks at the 8x6 level
+    (v1/v2: width 1, extra 0 = 0.39 M params, 15 M multiply-adds per image)."""
     import torch.nn as nn
+    c = [int(round(k * width / 8)) * 8 for k in (16, 32, 64, 96, 128)]
 
     def block(i, o, k):
         return [nn.Conv2d(i, o, k, 2, k // 2, bias=False), nn.BatchNorm2d(o), nn.ReLU(inplace=True)]
@@ -69,14 +72,36 @@ def build_model(n_out=4):
     class Net(nn.Module):
         def __init__(self):
             super().__init__()
-            self.f = nn.Sequential(*block(3, 16, 5), *block(16, 32, 3), *block(32, 64, 3),
-                                   *block(64, 96, 3), *block(96, 128, 3))      # 128x96 -> 4x3
-            self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128 * 12, 128),
+            mid = [m for _ in range(extra) for m in (nn.Conv2d(c[3], c[3], 3, 1, 1, bias=False),
+                                                     nn.BatchNorm2d(c[3]), nn.ReLU(inplace=True))]
+            self.f = nn.Sequential(*block(3, c[0], 5), *block(c[0], c[1], 3), *block(c[1], c[2], 3),
+                                   *block(c[2], c[3], 3), *mid, *block(c[3], c[4], 3))  # 128x96 -> 4x3
+            self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(c[4] * 12, 128),
                                       nn.ReLU(inplace=True), nn.Linear(128, n_out))
 
         def forward(self, x):                      # x: N,3,96,128 RGB in 0..1
             return self.head(self.f((x - 0.5) * 2.0))
     return Net()
+
+
+def macs(model, torch):
+    """Multiply-adds per image (conv + linear), in millions."""
+    total = []
+
+    def hook(m, i, o):
+        if isinstance(m, torch.nn.Conv2d):
+            total.append(o.numel() * m.in_channels * m.kernel_size[0] * m.kernel_size[1] // m.groups)
+        elif isinstance(m, torch.nn.Linear):
+            total.append(m.in_features * m.out_features)
+    hs = [m.register_forward_hook(hook) for m in model.modules() if isinstance(m, (torch.nn.Conv2d, torch.nn.Linear))]
+    was = model.training
+    model.eval()
+    with torch.no_grad():
+        model(torch.zeros(1, 3, H, W, device=next(model.parameters()).device))
+    model.train(was)
+    for h in hs:
+        h.remove()
+    return sum(total) / 1e6
 
 
 def load(data):
@@ -198,6 +223,8 @@ def main():
     ap.add_argument('--epochs', type=int, default=40)
     ap.add_argument('--batch', type=int, default=256)
     ap.add_argument('--heading', action='store_true', help='v2: also predict opponent heading')
+    ap.add_argument('--width', type=float, default=1.0, help='channel multiplier (v3: see README)')
+    ap.add_argument('--extra', type=int, default=0, help='extra 3x3 blocks at 8x6 resolution')
     ap.add_argument('--holdout', default='',
                     help='opponent never trained on (e.g. opp_mast), tested at the end: '
                          'does the net recognise a robot modification it has never seen?')
@@ -243,7 +270,8 @@ def main():
             txt += '  heading_err %.0f deg' % torch.rad2deg(torch.atan2(torch.sin(err), torch.cos(err)).abs().mean()).item()
         return vl / len(ids), txt
 
-    model = build_model(6 if a.heading else 4).to(dev)
+    model = build_model(6 if a.heading else 4, a.width, a.extra).to(dev)
+    print('params %.2f M, multiply-adds %.1f M' % (sum(p.numel() for p in model.parameters()) / 1e6, macs(model, torch)))
     opt = torch.optim.AdamW(model.parameters(), 2e-3, weight_decay=1e-4)
     steps = a.epochs * (len(tr) // a.batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps)

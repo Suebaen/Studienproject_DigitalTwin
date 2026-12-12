@@ -2609,71 +2609,141 @@
          until sumo_dataset_collector.py teleports one into the ring -->
     <model name="garage">
       <static>true</static>
-      <pose>-2.6 -3.0 -2.05 0 0 0</pose>
+      <pose>-2.95 -3.0 -2.05 0 0 0</pose>
       <link name="link">
-        <collision name="collision"><geometry><box><size>5 1.6 0.1</size></box></geometry></collision>
+        <collision name="collision"><geometry><box><size>4.8 1.6 0.1</size></box></geometry></collision>
       </link>
     </model>
     <!-- garage begin -->
     <include>
       <uri>model://jetbot_wedge</uri>
       <name>opp_wedge</name>
-      <pose>-4.60 -3.30 -1.99 0 0 0</pose>
+      <pose>-5.00 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_armor</uri>
       <name>opp_armor</name>
-      <pose>-4.10 -3.30 -1.99 0 0 0</pose>
+      <pose>-4.55 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_skirt</uri>
       <name>opp_skirt</name>
-      <pose>-3.60 -3.30 -1.99 0 0 0</pose>
+      <pose>-4.10 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_mast</uri>
       <name>opp_mast</name>
-      <pose>-3.10 -3.30 -1.99 0 0 0</pose>
+      <pose>-3.65 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand0</uri>
       <name>opp_rand0</name>
-      <pose>-2.60 -3.30 -1.99 0 0 0</pose>
+      <pose>-3.20 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand1</uri>
       <name>opp_rand1</name>
-      <pose>-2.10 -3.30 -1.99 0 0 0</pose>
+      <pose>-2.75 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand2</uri>
       <name>opp_rand2</name>
-      <pose>-1.60 -3.30 -1.99 0 0 0</pose>
+      <pose>-2.30 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand3</uri>
       <name>opp_rand3</name>
-      <pose>-4.60 -2.70 -1.99 0 0 0</pose>
+      <pose>-1.85 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand4</uri>
       <name>opp_rand4</name>
-      <pose>-4.10 -2.70 -1.99 0 0 0</pose>
+      <pose>-1.40 -3.50 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand5</uri>
       <name>opp_rand5</name>
-      <pose>-3.60 -2.70 -1.99 0 0 0</pose>
+      <pose>-5.00 -3.00 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand6</uri>
       <name>opp_rand6</name>
-      <pose>-3.10 -2.70 -1.99 0 0 0</pose>
+      <pose>-4.55 -3.00 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_rand7</uri>
       <name>opp_rand7</name>
-      <pose>-2.60 -2.70 -1.99 0 0 0</pose>
+      <pose>-4.10 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand8</uri>
+      <name>opp_rand8</name>
+      <pose>-3.65 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand9</uri>
+      <name>opp_rand9</name>
+      <pose>-3.20 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand10</uri>
+      <name>opp_rand10</name>
+      <pose>-2.75 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand11</uri>
+      <name>opp_rand11</name>
+      <pose>-2.30 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand12</uri>
+      <name>opp_rand12</name>
+      <pose>-1.85 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand13</uri>
+      <name>opp_rand13</name>
+      <pose>-1.40 -3.00 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand14</uri>
+      <name>opp_rand14</name>
+      <pose>-5.00 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand15</uri>
+      <name>opp_rand15</name>
+      <pose>-4.55 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rammbock_b</uri>
+      <name>opp_rammbock_b</name>
+      <pose>-4.10 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rammbock_w</uri>
+      <name>opp_rammbock_w</name>
+      <pose>-3.65 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_keil_b</uri>
+      <name>opp_keil_b</name>
+      <pose>-3.20 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_keil_w</uri>
+      <name>opp_keil_w</name>
+      <pose>-2.75 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_pflug_b</uri>
+      <name>opp_pflug_b</name>
+      <pose>-2.30 -2.50 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_pflug_w</uri>
+      <name>opp_pflug_w</name>
+      <pose>-1.85 -2.50 -1.99 0 0 0</pose>
     </include>
     <!-- garage end -->
 

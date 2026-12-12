@@ -65,7 +65,7 @@ VARIANTS = {
 }
 
 
-N_RANDOM = 8
+N_RANDOM = 16
 
 
 def random_variant(seed):
@@ -119,6 +119,11 @@ def random_variant(seed):
 for _i in range(N_RANDOM):
     VARIANTS['rand%d' % _i] = random_variant(_i)
 
+# our own mods as opponents too (other teams will build wedges), in black and in white
+for _m in ('rammbock', 'keil', 'pflug'):
+    for _c, _rgb in (('b', '0.05 0.05 0.05'), ('w', '0.92 0.92 0.92')):
+        VARIANTS['%s_%s' % (_m, _c)] = dict(VARIANTS['mod_' + _m], rgb=_rgb, camera=False)
+
 
 def update_world_garage():
     """Write one <include> per opponent variant into the garage block of the world file."""
@@ -127,7 +132,7 @@ def update_world_garage():
     names = [n for n, v in VARIANTS.items() if not v.get('camera')]
     inc = ''.join('    <include>\n      <uri>model://jetbot_%s</uri>\n      <name>opp_%s</name>\n'
                   '      <pose>%.2f %.2f -1.99 0 0 0</pose>\n    </include>\n'
-                  % (n, n, -4.6 + 0.5 * (i % 7), -3.3 + 0.6 * (i // 7)) for i, n in enumerate(names))
+                  % (n, n, -5.0 + 0.45 * (i % 9), -3.5 + 0.5 * (i // 9)) for i, n in enumerate(names))
     new = re.sub(r'(    <!-- garage begin -->\n).*?(    <!-- garage end -->)', lambda m: m.group(1) + inc + m.group(2),
                  text, flags=re.S)
     assert new != text or inc in text, 'garage markers missing in world file'

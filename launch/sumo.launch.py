@@ -7,8 +7,11 @@ Per robot N (1, 2):
 
 Arguments: gui:=true|false  drivers:=true|false  bot1:=/bot2:=<model>, e.g.
   bot1:=jetbot_mod_keil_ballast  (any gazebo/models/jetbot* with a camera)
+  static_opponents:=true  jetbot_2 and all garage opponents without physics (only for the
+  dataset collector: they are only photographed, and 27 parked robots cost a CPU core per sim)
 """
 import os
+import re
 import tempfile
 
 from ament_index_python.packages import get_package_share_directory
@@ -36,6 +39,8 @@ def generate_launch_description():
             old = '<uri>model://jetbot</uri>\n      <name>jetbot_%d</name>' % n
             assert old in text, 'world file changed, update sumo.launch.py'
             text = text.replace(old, old.replace('model://jetbot<', 'model://%s<' % model))
+        if LaunchConfiguration('static_opponents').perform(context) == 'true':
+            text = re.sub(r'(<name>(?:opp_\w+|jetbot_2)</name>)', r'\1\n      <static>true</static>', text)
         if text != open(world).read():
             f = tempfile.NamedTemporaryFile('w', suffix='.sdf', prefix='sumo_', delete=False)
             f.write(text)
@@ -73,6 +78,7 @@ def generate_launch_description():
         DeclareLaunchArgument('drivers', default_value='false'),
         DeclareLaunchArgument('bot1', default_value='jetbot'),
         DeclareLaunchArgument('bot2', default_value='jetbot'),
+        DeclareLaunchArgument('static_opponents', default_value='false'),
         OpaqueFunction(function=gazebo),
         bridge,
         *drivers,

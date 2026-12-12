@@ -55,7 +55,7 @@ def _world_file():
 def _garage():
     """opponent name -> parking pose under the floor, read from the world file (make_variants.py writes it)."""
     import re
-    park = {'jetbot_2': (-1.2, -3.0, -1.99)}
+    park = {'jetbot_2': (-0.9, -3.0, -1.99)}   # garage platform: x -5.35..-0.55, y -3.8..-2.2
     for name, pose in re.findall(r'<name>(opp_\w+)</name>\s*<pose>([^<]+)</pose>', open(_world_file()).read()):
         park[name] = tuple(float(q) for q in pose.split()[:3])
     return park
@@ -97,8 +97,9 @@ def in_ring_point(rmax, rmin=0.0):
     return RING_C[0] + r * math.cos(a), RING_C[1] + r * math.sin(a), a
 
 
-def sample_scene():
-    """Return (sx, sy, syaw, ox, oy, oyaw, oz)."""
+def sample_scene(min_sep=MIN_SEP):
+    """Return (sx, sy, syaw, ox, oy, oyaw, oz). min_sep: centre distance, larger with wedge mods
+    (teleporting bodies into each other makes Gazebo push them apart -> wrong labels)."""
     while True:
         if random.random() < 0.2:                 # near the edge, facing outwards
             sx, sy, a = in_ring_point(PLAY_R, 0.45)
@@ -107,8 +108,9 @@ def sample_scene():
             sx, sy, _ = in_ring_point(PLAY_R)
             syaw = random.uniform(-math.pi, math.pi)
         mode, oz = random.random(), Z_RING
-        if mode < 0.55:                           # opponent somewhere in view
-            b, d = random.uniform(-HALF_FOV, HALF_FOV), random.uniform(MIN_SEP, 1.4)
+        if mode < 0.55:                           # opponent somewhere in view (1/4 of it close: hard case)
+            near = random.random() < 0.25
+            b, d = random.uniform(-HALF_FOV, HALF_FOV), random.uniform(min_sep, 0.45 if near else 1.4)
             ox, oy = sx + d * math.cos(syaw + b), sy + d * math.sin(syaw + b)
             if math.hypot(ox - RING_C[0], oy - RING_C[1]) > PLAY_R:
                 continue
@@ -117,7 +119,7 @@ def sample_scene():
         else:                                     # already pushed out (= won, stop chasing)
             ox, oy, _ = in_ring_point(1.4, 0.85)
             oz = Z_FLOOR
-        if math.hypot(ox - sx, oy - sy) >= MIN_SEP:
+        if math.hypot(ox - sx, oy - sy) >= min_sep:
             return sx, sy, syaw, ox, oy, random.uniform(-math.pi, math.pi), oz
 
 
@@ -212,6 +214,7 @@ def main():
     out = os.path.expanduser(node.declare_parameter('out_dir', '~/sumo_dataset').value)
     n_total = node.declare_parameter('samples', 20000).value
     settle = node.declare_parameter('settle', 0.3).value     # sim seconds after teleport
+    min_sep = float(node.declare_parameter('min_sep', MIN_SEP).value)   # 0.26 if our bot has a wedge
     os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     csv_path = os.path.join(out, 'labels.csv')
     new_file = not os.path.exists(csv_path)
@@ -242,7 +245,7 @@ def main():
 
     t0 = time.time()
     for i in range(start, start + n_total):
-        sx, sy, syaw, ox, oy, oyaw, oz = sample_scene()
+        sx, sy, syaw, ox, oy, oyaw, oz = sample_scene(min_sep)
         opp = random.choice(list(PARK))
         poses = [pose_txt(SELF, sx, sy, Z_RING, syaw), pose_txt(opp, ox, oy, oz, oyaw)]
         poses += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
