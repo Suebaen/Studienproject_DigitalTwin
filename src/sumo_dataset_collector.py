@@ -111,11 +111,17 @@ def set_poses(poses):
     # With many sims, replies sometimes get lost (call hangs until timeout) -> short timeout +
     # retry. Safe: the server handles requests in order, so once a retry answers 'true' the
     # identical earlier request has been applied too, and the frame we label is fresh.
+    out = ''
     for _ in range(15):
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-        if 'data: true' in r.stdout:
+        try:    # the CLI itself sometimes hangs forever despite --timeout -> hard timeout
+            out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 universal_newlines=True, timeout=10).stdout
+        except subprocess.TimeoutExpired:
+            out = 'hung, killed'
+            continue
+        if 'data: true' in out:
             return
-    raise RuntimeError('set_pose_vector failed: ' + r.stdout.strip())
+    raise RuntimeError('set_pose_vector failed: ' + out.strip())
 
 
 def selftest():
