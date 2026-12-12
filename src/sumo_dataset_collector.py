@@ -107,8 +107,11 @@ def set_poses(poses):
     tool, pkg = ('ign', 'ignition') if shutil.which('ign') else ('gz', 'gz')
     cmd = [tool, 'service', '-s', '/world/%s/set_pose_vector' % WORLD,
            '--reqtype', pkg + '.msgs.Pose_V', '--reptype', pkg + '.msgs.Boolean',
-           '--timeout', '5000', '--req', ' '.join(poses)]
-    for _ in range(5):          # under heavy load the call can time out -> retry, never label a stale frame
+           '--timeout', '1000', '--req', ' '.join(poses)]
+    # With many sims, replies sometimes get lost (call hangs until timeout) -> short timeout +
+    # retry. Safe: the server handles requests in order, so once a retry answers 'true' the
+    # identical earlier request has been applied too, and the frame we label is fresh.
+    for _ in range(15):
         r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
         if 'data: true' in r.stdout:
             return

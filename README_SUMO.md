@@ -20,10 +20,14 @@ source install/setup.bash
 # Welt mit Ring und zwei JetBots ansehen
 ros2 launch jetbot_digitaltwin sumo.launch.py
 
-# Match in der Simulation: beide Bots fahren mit dem Netz, der Schiedsrichter zählt
-ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
-ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_2 -p sim:=true
+# Match: beide Bots fahren mit dem Netz (nur Kamera) ...
+ros2 launch jetbot_digitaltwin sumo.launch.py drivers:=true
+# ... und in einem zweiten Terminal setzt der Schiedsrichter Runden auf und zählt Siege
 ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p rounds:=10
+
+# Einzeln, z. B. nur jetbot_1 gegen einen stehenden Gegner (Parameter siehe Kopf von sumo_driver_node.py):
+ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
+ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p opponent:=opp_armor   # Gegner: jetbot_2 oder opp_wedge/armor/skirt/mast
 ```
 
 Auf dem echten JetBot (im Jazzy-Container, neben `jetbot_camera_node.py` und

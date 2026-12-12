@@ -42,11 +42,19 @@ def generate_launch_description():
     bridge = Node(package='ros_gz_bridge', executable='parameter_bridge',
                   arguments=args, remappings=remaps, output='screen')
 
+    # drivers:=true -> both robots fight with the trained net (camera only)
+    drivers = [Node(package='jetbot_digitaltwin', executable='sumo_driver_node.py',
+                    namespace='jetbot_%d' % n, parameters=[{'sim': True}], output='screen',
+                    condition=IfCondition(LaunchConfiguration('drivers')))
+               for n in (1, 2)]
+
     return LaunchDescription([
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', models),      # Harmonic (Jazzy)
         SetEnvironmentVariable('IGN_GAZEBO_RESOURCE_PATH', models),  # Fortress (Humble)
         DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('drivers', default_value='false'),
         gz_gui,
         gz_server,
         bridge,
+        *drivers,
     ])
