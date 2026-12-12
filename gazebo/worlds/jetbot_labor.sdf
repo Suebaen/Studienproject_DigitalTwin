@@ -3,6 +3,12 @@
   <world name="jetbot_labor">
     <!-- Gazebo systems -->
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <!-- 4 ms step: plenty for 0.5 m/s robots (2 mm per step) and ~4x less CPU than the
+         1 ms default, so many sims fit in parallel for data collection -->
+    <physics name="4ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">

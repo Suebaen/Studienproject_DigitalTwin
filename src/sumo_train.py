@@ -4,9 +4,9 @@ and export it to ONNX for the Jetson (runs there with plain OpenCV, no torch).
 
     python3 sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx
 
-Net: small CNN, 128x128 RGB in (0..1, centre-cropped square), 4 outputs:
+Net: small CNN, 128x96 RGB in (0..1, 4:3 like the real camera's 640x480), 4 outputs:
   [opp_visible logit, opp_x (-1..1), opp_dist / 1.5, edge_dist / 1.5]
-Small on purpose: ~20 MFLOPs, a few ms on the Nano CPU inside the ROS container.
+Small on purpose: ~15 MFLOPs, a few ms on the Nano CPU inside the ROS container.
 """
 import argparse
 import csv
@@ -16,7 +16,7 @@ import os
 import cv2
 import numpy as np
 
-SIZE = 128
+W, H = 128, 96       # model input, 4:3 like camera_host.py's 640x480
 SCALE = 1.5          # dist / edge normalisation (= EDGE_MAX in the collector)
 
 
@@ -48,11 +48,12 @@ def sim_to_fisheye(img, half_fov=HALF_FOV, out=FISHEYE):
 
 
 def prep(img_bgr):
-    """Centre square crop + resize -> HxWx3 uint8 RGB. Same for sim and real camera."""
+    """Centre 4:3 crop + resize to WxH -> uint8 RGB. Same for sim (square fisheye: crops
+    top/bottom, keeps the full horizontal FOV) and the real 640x480 camera (no crop)."""
     h, w = img_bgr.shape[:2]
-    s = min(h, w)
-    y, x = (h - s) // 2, (w - s) // 2
-    img = cv2.resize(img_bgr[y:y + s, x:x + s], (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+    ch, cw = min(h, w * 3 // 4), min(w, h * 4 // 3)
+    y, x = (h - ch) // 2, (w - cw) // 2
+    img = cv2.resize(img_bgr[y:y + ch, x:x + cw], (W, H), interpolation=cv2.INTER_AREA)
     return img[:, :, ::-1]
 
 
@@ -66,24 +67,24 @@ def build_model():
         def __init__(self):
             super().__init__()
             self.f = nn.Sequential(*block(3, 16, 5), *block(16, 32, 3), *block(32, 64, 3),
-                                   *block(64, 96, 3), *block(96, 128, 3))      # 128 -> 4x4
-            self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128 * 16, 128),
+                                   *block(64, 96, 3), *block(96, 128, 3))      # 128x96 -> 4x3
+            self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128 * 12, 128),
                                       nn.ReLU(inplace=True), nn.Linear(128, 4))
 
-        def forward(self, x):                      # x: N,3,128,128 RGB in 0..1
+        def forward(self, x):                      # x: N,3,96,128 RGB in 0..1
             return self.head(self.f((x - 0.5) * 2.0))
     return Net()
 
 
 def load(data):
-    """Decode all images once into a uint8 cache (N,128,128,3) next to the dataset."""
+    """Decode all images once into a uint8 cache (N,H,W,3) next to the dataset."""
     rows = [r for r in csv.DictReader(open(os.path.join(data, 'labels.csv')))
             if r.get('opponent')]      # skip a half-written last line while the collector runs
-    cache = os.path.join(data, 'cache_%d_%d.npy' % (SIZE, len(rows)))
+    cache = os.path.join(data, 'cache_%dx%d_%d.npy' % (W, H, len(rows)))
     if os.path.exists(cache):
         imgs = np.load(cache, mmap_mode='r')
     else:
-        imgs = np.lib.format.open_memmap(cache, 'w+', np.uint8, (len(rows), SIZE, SIZE, 3))
+        imgs = np.lib.format.open_memmap(cache, 'w+', np.uint8, (len(rows), H, W, 3))
         for i, r in enumerate(rows):
             imgs[i] = prep(cv2.imread(os.path.join(data, 'images', r['image'])))
             if i % 5000 == 0:
@@ -97,9 +98,27 @@ def load(data):
 
 
 def augment(x, y, torch):
-    """Sim -> real robustness: colour, brightness, blur, noise, mirror. x: N,3,H,W float 0..1."""
+    """Sim -> real robustness: zoom (= unknown lens FOV), colour, brightness, blur, noise,
+    mirror. x: N,3,H,W float 0..1. Labels are adjusted where the image change moves them."""
     n = x.shape[0]
     dev = x.device
+    y = y.clone()
+    if torch.rand(1).item() < 0.5:
+        # centre crop + resize = narrower lens: 160 deg .. 128 deg horizontal. For an
+        # equidistant fisheye the image x stays linear in angle, so opp_x just scales by 1/s.
+        s = float(torch.empty(1).uniform_(0.8, 1.0))
+        hh, ww = int(round(x.shape[2] * s)), int(round(x.shape[3] * s))
+        y0, x0 = (x.shape[2] - hh) // 2, (x.shape[3] - ww) // 2
+        x = torch.nn.functional.interpolate(x[:, :, y0:y0 + hh, x0:x0 + ww], size=x.shape[2:],
+                                            mode='bilinear', align_corners=False)
+        wd = x.shape[3]
+        px = (y[:, 1] + 1) / 2 * (wd - 1)             # exact pixel mapping of crop + resize
+        px = (px - x0 + 0.5) * wd / ww - 0.5
+        y[:, 1] = px / (wd - 1) * 2 - 1
+        y[:, 2] = y[:, 2] * ww / wd                   # looks bigger -> keep the size cue consistent
+        gone = y[:, 1].abs() > 0.95               # same FOV margin as the collector
+        y[gone, 0] = 0.0
+        y[gone, 1] = 0.0
     x = x * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.5, 1.5)              # brightness
     x = x * torch.empty(n, 3, 1, 1, device=dev).uniform_(0.8, 1.2)              # white balance
     m = x.mean((1, 2, 3), keepdim=True)
@@ -110,7 +129,6 @@ def augment(x, y, torch):
     x = x + torch.randn_like(x) * torch.empty(n, 1, 1, 1, device=dev).uniform_(0, 0.05)
     flip = torch.rand(n, device=dev) < 0.5                                       # mirror -> opp_x flips
     x[flip] = x[flip].flip(3)
-    y = y.clone()
     y[flip, 1] = -y[flip, 1]
     return x.clamp(0, 1), y
 
@@ -125,8 +143,29 @@ def loss_fn(out, y, torch):
     return l_vis + 2 * l_x + l_d + l_e
 
 
+def selftest():
+    """Augmentation must move opp_x exactly as far as it moves the image content."""
+    import torch
+    torch.manual_seed(0)
+    for _ in range(200):
+        ox = float(torch.empty(1).uniform_(-0.7, 0.7))
+        x = torch.zeros(1, 3, H, W)
+        col = int(round((ox + 1) / 2 * (W - 1)))
+        x[:, :, :, col] = 1.0
+        xa, ya = augment(x, torch.tensor([[1.0, ox, 0.5, 0.5]]), torch)
+        if ya[0, 0] == 0:
+            continue                                   # zoomed out of view
+        seen = xa[0].sum((0, 1)).argmax().item()
+        want = (ya[0, 1].item() + 1) / 2 * (W - 1)
+        assert abs(seen - want) <= 1.5, (ox, seen, want)
+    print('selftest ok')
+
+
 def main():
     import torch
+    import sys
+    if '--selftest' in sys.argv:
+        return selftest()
 
     ap = argparse.ArgumentParser()
     ap.add_argument('--data', nargs='+', default=[os.path.expanduser('~/sumo_dataset')],
@@ -189,7 +228,7 @@ def main():
 
     model.load_state_dict(torch.load(pth))
     model.eval().cpu()
-    torch.onnx.export(model, torch.zeros(1, 3, SIZE, SIZE), a.out, opset_version=11,
+    torch.onnx.export(model, torch.zeros(1, 3, H, W), a.out, opset_version=11,
                       input_names=['image'], output_names=['out'], dynamo=False)
     # parity check: the Jetson runs this file with cv2.dnn, so check cv2.dnn == torch
     net = cv2.dnn.readNetFromONNX(a.out)
