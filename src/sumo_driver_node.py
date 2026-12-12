@@ -14,10 +14,14 @@ Sim (one per robot):
     ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
 
 Behaviour, in priority order:
-  1. opponent close in front    -> ram at full speed (edge ahead doesn't matter, it's behind them)
+  0. (v2 model only) opponent close and charging straight at us -> matador: dodge sideways
+     for dodge_time, then turn back and hit its flank instead of a head-on stalemate
+  1. opponent close in front    -> ram at full speed (edge ahead doesn't matter, it's behind them);
+                                   stuck in contact for stuck_time -> wiggle while pushing
   2. ring edge close ahead       -> back off and turn
   3. opponent visible            -> drive at it, steer to keep it centred
   4. nothing                     -> turn on the spot (towards where it was last seen)
+The model file decides v1/v2: v2 has 6 outputs (+ opponent heading), see sumo_train.py --heading.
 """
 import math
 import os
@@ -61,6 +65,17 @@ class SumoDriver(Node):
         self.wiggle_w = float(p('wiggle_w', 3.0).value)       # rad/s turn while wiggling
         self.wiggle_period = float(p('wiggle_period', 0.6).value)
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> fisheye like the collector
+        # matador (v2 model only): dodge an opponent that charges straight at us
+        self.dodge = bool(p('dodge', True).value)
+        self.dodge_dist = float(p('dodge_dist', 0.45).value)  # m: start dodging when it is closer
+        self.dodge_cos = float(p('dodge_cos', 0.7).value)     # how straight it must face us (1 = exactly)
+        self.dodge_time = float(p('dodge_time', 0.6).value)
+        self.dodge_w = float(p('dodge_w', 3.0).value)
+        self.dodge_v = float(p('dodge_v', 0.3).value)
+        self.dodge_cooldown = float(p('dodge_cooldown', 2.0).value)
+        self.dodge_until = 0.0
+        self.dodge_dir = 1.0
+        self.dodge_next = 0.0
         self.last_side = 1.0
         self.back_until = 0.0
         self.ram_since = None
@@ -79,24 +94,40 @@ class SumoDriver(Node):
         self.net.setInput(np.ascontiguousarray(x))
         o = self.net.forward()[0]
         vis = 1.0 / (1.0 + math.exp(-float(o[0])))
-        return vis > self.vis_thresh, float(np.clip(o[1], -1, 1)), float(o[2]) * SCALE, float(o[3]) * SCALE
+        facing = None
+        if len(o) >= 6:                                        # v2: opponent heading
+            facing = float(o[4]) / max(1e-6, math.hypot(float(o[4]), float(o[5])))
+        return (vis > self.vis_thresh, float(np.clip(o[1], -1, 1)), float(o[2]) * SCALE,
+                float(o[3]) * SCALE, facing)
 
     def on_image(self, msg):
-        vis, ox, dist, edge = self.infer(msg)
-        v, w = decide(self, vis, ox, dist, edge, time.monotonic())
+        vis, ox, dist, edge, facing = self.infer(msg)
+        v, w = decide(self, vis, ox, dist, edge, time.monotonic(), facing)
         t = Twist()
         t.linear.x, t.angular.z = v, w
         self.pub.publish(t)
         if time.monotonic() - self.last_log > 1.0:
             self.last_log = time.monotonic()
-            self.get_logger().info('opp %s x=%+.2f d=%.2fm  edge=%.2fm  ->  v=%+.2f w=%+.2f'
-                                   % ('YES' if vis else 'no ', ox, dist, edge, v, w))
+            self.get_logger().info('opp %s x=%+.2f d=%.2fm facing=%s  edge=%.2fm  ->  v=%+.2f w=%+.2f'
+                                   % ('YES' if vis else 'no ', ox, dist,
+                                      '-' if facing is None else '%+.1f' % facing, edge, v, w))
 
 
-def decide(s, vis, ox, dist, edge, now):
-    """Pure policy (s = parameters + small state). Returns (v, w)."""
+def decide(s, vis, ox, dist, edge, now, facing=None):
+    """Pure policy (s = parameters + small state). Returns (v, w). facing: None (v1 model)
+    or cos of the opponent heading towards us (+1 = it charges straight at us)."""
     if vis:
         s.last_side = -1.0 if ox > 0 else 1.0
+    if now < s.dodge_until:
+        if edge >= s.edge_stop:
+            return s.dodge_v, s.dodge_dir * s.dodge_w
+        s.dodge_until = 0.0                                   # edge ahead: stop dodging
+    if (facing is not None and s.dodge and vis and facing > s.dodge_cos and now >= s.dodge_next
+            and s.contact_dist < dist < s.dodge_dist and edge > 2 * s.edge_stop):
+        s.dodge_dir = 1.0 if ox >= 0 else -1.0                # opponent right -> swerve left
+        s.dodge_until, s.dodge_next = now + s.dodge_time, now + s.dodge_time + s.dodge_cooldown
+        s.last_side = -s.dodge_dir                            # afterwards search back towards it
+        return s.dodge_v, s.dodge_dir * s.dodge_w
     if vis and dist < s.push_dist:
         # head-on pushes between equal robots stall (same weight, same grip). If ramming
         # takes longer than stuck_time, wiggle: shift the contact point to twist them loose.
@@ -125,6 +156,8 @@ def selftest():
         max_speed, cruise, kp, push_dist, edge_stop, search_w, back_time = 0.35, 0.25, 2.5, 0.35, 0.12, 2.0, 0.5
         last_side, back_until, ram_since = 1.0, 0.0, None
         stuck_time, wiggle_w, wiggle_period, contact_dist = 1.5, 3.0, 0.6, 0.16
+        dodge, dodge_dist, dodge_cos, dodge_time, dodge_w, dodge_v, dodge_cooldown = True, 0.45, 0.7, 0.6, 3.0, 0.3, 2.0
+        dodge_until, dodge_dir, dodge_next = 0.0, 1.0, 0.0
     s = S()
     assert decide(s, True, 0.0, 0.2, 0.05, 0.0) == (0.35, 0.0)        # close opponent: ram, even at the edge
     assert decide(s, True, 0.0, 0.25, 0.5, 5.0) == (0.35, 0.0)        # not touching yet: never wiggle
@@ -138,6 +171,12 @@ def selftest():
     assert v < 0 and w < 0                                             # edge -> back off, turn to last seen side
     assert decide(s, False, 0.0, 0.0, 1.0, 1.2)[0] < 0                 # still backing off
     assert decide(s, False, 0.0, 0.0, 1.0, 2.0) == (0.0, -2.0)         # then search towards last side
+    # v2: charging opponent slightly right -> swerve left, then search back to the right
+    assert decide(s, True, 0.1, 0.3, 1.0, 10.0, facing=0.9) == (0.3, 3.0)
+    assert decide(s, False, 0.0, 0.0, 1.0, 10.3, facing=None) == (0.3, 3.0)   # still dodging
+    assert decide(s, False, 0.0, 0.0, 1.0, 10.7) == (0.0, -2.0)              # search right
+    assert decide(s, True, 0.1, 0.3, 1.0, 11.0, facing=0.9)[1] != 3.0        # cooldown: no new dodge
+    assert decide(s, True, 0.1, 0.3, 1.0, 20.0, facing=0.2)[0] == 0.35       # shows its side: attack
     print('selftest ok')
 
 

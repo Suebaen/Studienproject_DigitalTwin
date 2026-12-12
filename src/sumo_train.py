@@ -4,8 +4,9 @@ and export it to ONNX for the Jetson (runs there with plain OpenCV, no torch).
 
     python3 sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx
 
-Net: small CNN, 128x96 RGB in (0..1, 4:3 like the real camera's 640x480), 4 outputs:
-  [opp_visible logit, opp_x (-1..1), opp_dist / 1.5, edge_dist / 1.5]
+Net: small CNN, 128x96 RGB in (0..1, 4:3 like the real camera's 640x480), outputs:
+  v1: [opp_visible logit, opp_x (-1..1), opp_dist / 1.5, edge_dist / 1.5]
+  v2 (--heading): + [opp_cos, opp_sin] = which way the opponent faces (cos 1 = towards us)
 Small on purpose: 0.39 M params, 15 M multiply-adds (ResNet-18: 1.8 G), a few ms on the Nano CPU.
 """
 import argparse
@@ -59,7 +60,7 @@ def prep(img_bgr):
     return img
 
 
-def build_model():
+def build_model(n_out=4):
     import torch.nn as nn
 
     def block(i, o, k):
@@ -71,7 +72,7 @@ def build_model():
             self.f = nn.Sequential(*block(3, 16, 5), *block(16, 32, 3), *block(32, 64, 3),
                                    *block(64, 96, 3), *block(96, 128, 3))      # 128x96 -> 4x3
             self.head = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128 * 12, 128),
-                                      nn.ReLU(inplace=True), nn.Linear(128, 4))
+                                      nn.ReLU(inplace=True), nn.Linear(128, n_out))
 
         def forward(self, x):                      # x: N,3,96,128 RGB in 0..1
             return self.head(self.f((x - 0.5) * 2.0))
@@ -92,9 +93,11 @@ def load(data):
             if i % 5000 == 0:
                 print('caching', i, '/', len(rows))
         imgs.flush()
+    # columns: visible, x, dist, edge, heading cos, heading sin, has_heading (older data: no poses)
     y = np.array([[float(r['opp_visible']), float(r['opp_x']),
-                   float(r['opp_dist']) / SCALE, float(r['edge_dist']) / SCALE] for r in rows],
-                 np.float32)
+                   float(r['opp_dist']) / SCALE, float(r['edge_dist']) / SCALE,
+                   float(r.get('opp_cos') or 0), float(r.get('opp_sin') or 0), 1.0 if r.get('opp_cos') else 0.0]
+                  for r in rows], np.float32)
     y[:, 2] = np.minimum(y[:, 2], 1.0)
     return imgs, y, np.array([r['opponent'] for r in rows])
 
@@ -132,6 +135,7 @@ def augment(x, y, torch):
     flip = torch.rand(n, device=dev) < 0.5                                       # mirror -> opp_x flips
     x[flip] = x[flip].flip(3)
     y[flip, 1] = -y[flip, 1]
+    y[flip, 5] = -y[flip, 5]                                                     # mirrored heading
     x[:, :, int(x.shape[2] * MASK_BOTTOM):] = 0                                  # same mask as prep()
     return x.clamp(0, 1), y
 
@@ -143,7 +147,13 @@ def loss_fn(out, y, torch):
     l_x = (F.smooth_l1_loss(out[:, 1], y[:, 1], reduction='none', beta=0.1) * vis).sum() / vis.sum().clamp(min=1)
     l_d = (F.l1_loss(out[:, 2], y[:, 2], reduction='none') * vis).sum() / vis.sum().clamp(min=1)
     l_e = F.l1_loss(out[:, 3], y[:, 3])
-    return l_vis + 2 * l_x + l_d + l_e
+    loss = l_vis + 2 * l_x + l_d + l_e
+    if out.shape[1] > 4:                                     # v2: heading, only where known and visible
+        m = vis * y[:, 6]
+        l_h = ((F.smooth_l1_loss(out[:, 4], y[:, 4], reduction='none', beta=0.1)
+                + F.smooth_l1_loss(out[:, 5], y[:, 5], reduction='none', beta=0.1)) * m).sum() / m.sum().clamp(min=1)
+        loss = loss + 0.5 * l_h
+    return loss
 
 
 def selftest():
@@ -155,12 +165,13 @@ def selftest():
         x = torch.zeros(1, 3, H, W)
         col = int(round((ox + 1) / 2 * (W - 1)))
         x[:, :, :, col] = 1.0
-        xa, ya = augment(x, torch.tensor([[1.0, ox, 0.5, 0.5]]), torch)
+        xa, ya = augment(x, torch.tensor([[1.0, ox, 0.5, 0.5, 0.0, 0.5, 1.0]]), torch)
         if ya[0, 0] == 0:
             continue                                   # zoomed out of view
         seen = xa[0].sum((0, 1)).argmax().item()
         want = (ya[0, 1].item() + 1) / 2 * (W - 1)
         assert abs(seen - want) <= 1.5, (ox, seen, want)
+        assert (ya[0, 5] > 0) == (ya[0, 1] * ox > 0)       # mirrored image -> mirrored heading
     print('selftest ok')
 
 
@@ -176,6 +187,7 @@ def main():
     ap.add_argument('--out', default='sumo_net.onnx')
     ap.add_argument('--epochs', type=int, default=40)
     ap.add_argument('--batch', type=int, default=256)
+    ap.add_argument('--heading', action='store_true', help='v2: also predict opponent heading')
     ap.add_argument('--holdout', default='',
                     help='opponent never trained on (e.g. opp_mast), tested at the end: '
                          'does the net recognise a robot modification it has never seen?')
@@ -215,9 +227,13 @@ def main():
             (o[vis, 1] - yv[vis, 1]).abs().mean().item(),
             ((o[vis, 2] - yv[vis, 2]).abs().mean() * SCALE).item(),
             ((o[:, 3] - yv[:, 3]).abs().mean() * SCALE).item())
+        h = vis & (yv[:, 6] > 0)
+        if o.shape[1] > 4 and h.any():
+            err = torch.atan2(o[h, 5], o[h, 4]) - torch.atan2(yv[h, 5], yv[h, 4])
+            txt += '  heading_err %.0f deg' % torch.rad2deg(torch.atan2(torch.sin(err), torch.cos(err)).abs().mean()).item()
         return vl / len(ids), txt
 
-    model = build_model().to(dev)
+    model = build_model(6 if a.heading else 4).to(dev)
     opt = torch.optim.AdamW(model.parameters(), 2e-3, weight_decay=1e-4)
     steps = a.epochs * (len(tr) // a.batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=steps)
