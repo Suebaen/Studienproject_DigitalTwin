@@ -99,7 +99,7 @@ MANTA_BOXES = [
 ]
 MANTA_MASS = ('%.4f 0 %.4f' % (0.040, G + 0.036), MANTA_KG)  # volume-weighted centroid of the parts
 for _n, _rgb, _cam in (('manta_b', '0.05 0.05 0.05', False), ('manta_w', '0.92 0.92 0.92', False),
-                       ('mod_manta', '0.92 0.92 0.92', True)):
+                       ('mod_manta', '0.05 0.05 0.05', True)):
     VARIANTS[_n] = dict(rgb=_rgb, camera=_cam, mu=PLA_MU, boxes=MANTA_BOXES, hide_boxes=True,
                         meshes=MANTA_PARTS, mass=MANTA_MASS)
 

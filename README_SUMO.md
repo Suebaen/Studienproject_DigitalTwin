@@ -450,6 +450,20 @@ alle mit Start-Check; Ballast = Gewicht in den Taschen des Keils):
 | Keil + 320 g | v3m | 24 : 12 | |
 | Keil + 250 g + Ausweichen (`dodge:=true`) | v3m | 6 : 34 | schlecht |
 
+**Die echte Manta ist schwarz.** Die Kämpfe oben liefen noch gegen eine weiße Manta.
+`jetbot_mod_manta` ist jetzt schwarz. Schwarz auf dem schwarzen Ring hat weniger Kontrast.
+Die Erkennung bleibt trotzdem gut: v3m findet die schwarze Manta zu 97,9 % (Abstandsfehler 2,9 cm),
+die weiße zu 98,4 % (2,3 cm).
+Wiederholte Kämpfe gegen die **schwarze** Manta (Netz v3m):
+
+| Unser Bot | Ergebnis |
+|---|---|
+| Keil + 150 g | 16 : 17 |
+| **Keil + 250 g** | **50 : 23** |
+| Keil + 320 g | 25 : 10 |
+
+Gleiches Bild wie mit der weißen Manta: Mit 150 g steht es ungefähr gleich, ab 250 g gewinnen wir klar.
+
 **Was wir daraus lernen:**
 - **Gewicht schlägt Schaufel.** Beide Bots haben einen Keil mit Spitze knapp über dem Boden.
   Wenn Keil gegen Keil frontal schiebt, gewinnt der Schwerere. Mit 150 g sind wir gegen die
