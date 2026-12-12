@@ -19,6 +19,7 @@ Self-check of the label geometry (no ROS needed):  python3 sumo_dataset_collecto
 """
 import csv
 import math
+import re
 import os
 import random
 import shutil
@@ -125,7 +126,35 @@ def pose_txt(name, x, y, z, yaw):
             % (name, x, y, z, math.sin(yaw / 2), math.cos(yaw / 2)))
 
 
-def set_poses(poses):
+def _set_poses_ros(poses, node):
+    """Teleport through the bridge's set_pose service (sumo.launch.py). False = not available."""
+    from ros_gz_interfaces.srv import SetEntityPose
+    if not hasattr(node, '_set_pose_cli'):
+        node._set_pose_cli = node.create_client(SetEntityPose, '/world/%s/set_pose' % WORLD)
+        node._set_pose_ok = node._set_pose_cli.wait_for_service(timeout_sec=5.0)
+    if not node._set_pose_ok:
+        return False
+    import rclpy
+    for txt in poses:
+        m = re.match(r'pose \{name: "(\w+)" position \{x: (\S+) y: (\S+) z: (\S+)\} orientation \{z: (\S+) w: (\S+)\}\}', txt)
+        r = SetEntityPose.Request()
+        r.entity.name, r.entity.type = m.group(1), 2                       # 2 = MODEL
+        r.pose.position.x, r.pose.position.y, r.pose.position.z = (float(v) for v in m.group(2, 3, 4))
+        r.pose.orientation.z, r.pose.orientation.w = float(m.group(5)), float(m.group(6))
+        for _ in range(10):
+            f = node._set_pose_cli.call_async(r)
+            rclpy.spin_until_future_complete(node, f, timeout_sec=2.0)
+            if f.done() and f.result() is not None and f.result().success:
+                break
+        else:
+            raise RuntimeError('set_pose failed for ' + m.group(1))
+    return True
+
+
+def set_poses(poses, node=None):
+    """poses: list of pose_txt(). With a node: ROS service if the bridge offers it, else the CLI."""
+    if node is not None and _set_poses_ros(poses, node):
+        return
     # Fortress (Humble) ships "ign", Harmonic (Jazzy) ships "gz"
     tool, pkg = ('ign', 'ignition') if shutil.which('ign') else ('gz', 'gz')
     cmd = [tool, 'service', '-s', '/world/%s/set_pose_vector' % WORLD,
@@ -218,7 +247,7 @@ def main():
         poses = [pose_txt(SELF, sx, sy, Z_RING, syaw), pose_txt(opp, ox, oy, oz, oyaw)]
         poses += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
         before = stamp(frame_after(-1.0))
-        set_poses(poses)
+        set_poses(poses, node)
         m = frame_after(before + settle)
         img = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, 3)
         if m.encoding == 'rgb8':

@@ -298,11 +298,11 @@
 
       <collision name="addon_0_collision"><pose>-0.086 0 0.004 0 0 0</pose><geometry><box><size>0.004 0.106 0.031</size></box></geometry></collision>
       <visual name="addon_0"><pose>-0.086 0 0.004 0 0 0</pose><geometry><box><size>0.004 0.106 0.031</size></box></geometry>
-        <material><ambient>0.90 0.10 0.77 1</ambient><diffuse>0.90 0.10 0.77 1</diffuse></material>
+        <material><ambient>0.87 0.87 0.87 1</ambient><diffuse>0.87 0.87 0.87 1</diffuse></material>
       </visual>
       <collision name="addon_1_collision"><pose>0.002 0 0.059 0 0 0</pose><geometry><box><size>0.189 0.104 0.004</size></box></geometry></collision>
       <visual name="addon_1"><pose>0.002 0 0.059 0 0 0</pose><geometry><box><size>0.189 0.104 0.004</size></box></geometry>
-        <material><ambient>0.90 0.10 0.77 1</ambient><diffuse>0.90 0.10 0.77 1</diffuse></material>
+        <material><ambient>0.87 0.87 0.87 1</ambient><diffuse>0.87 0.87 0.87 1</diffuse></material>
       </visual>
     </link>
 

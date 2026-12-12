@@ -16,6 +16,7 @@ install(
     src/sumo_driver_node.py
     src/sumo_train.py
     src/sumo_referee.py
+    src/sumo_tournament.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

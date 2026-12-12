@@ -43,6 +43,7 @@ def main():
 
     # out = touches the floor outside the white circle: centre closer than half the wheel track to the edge
     out_margin = float(node.declare_parameter('out_margin', 0.06).value)
+    first_to = int(node.declare_parameter('first_to', 0).value)    # >0: match ends when one bot has that many wins
     score = {SELF: 0, opp: 0, 'draw': 0}
     while node.get_clock().now().nanoseconds == 0:             # use_sim_time: wait for the first /clock
         rclpy.spin_once(node, timeout_sec=0.1)
@@ -53,7 +54,7 @@ def main():
         req = [pose_txt(SELF, p1[0], p1[1], Z_RING, random.uniform(-math.pi, math.pi)),
                pose_txt(opp, p2[0], p2[1], Z_RING, random.uniform(-math.pi, math.pi))]
         req += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
-        set_poses(req)
+        set_poses(req, node)
         poses.clear()
 
         def now():
@@ -81,6 +82,8 @@ def main():
             sys.exit(1)
         score[winner] += 1
         node.get_logger().info('round %d: %s (%.1f s)  score %s' % (r + 1, winner, now() - t0, score))
+        if first_to and max(score[SELF], score[opp]) >= first_to:
+            break
     print('FINAL', score)
     rclpy.shutdown()
 

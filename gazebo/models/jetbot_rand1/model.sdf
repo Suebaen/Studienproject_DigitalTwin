@@ -298,15 +298,15 @@
 
       <collision name="addon_0_collision"><pose>0 -0.063 0.003 0 0 0</pose><geometry><box><size>0.148 0.004 0.076</size></box></geometry></collision>
       <visual name="addon_0"><pose>0 -0.063 0.003 0 0 0</pose><geometry><box><size>0.148 0.004 0.076</size></box></geometry>
-        <material><ambient>0.27 0.56 0.09 1</ambient><diffuse>0.27 0.56 0.09 1</diffuse></material>
+        <material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse></material>
       </visual>
       <collision name="addon_1_collision"><pose>0 0.063 0.003 0 0 0</pose><geometry><box><size>0.143 0.004 0.076</size></box></geometry></collision>
       <visual name="addon_1"><pose>0 0.063 0.003 0 0 0</pose><geometry><box><size>0.143 0.004 0.076</size></box></geometry>
-        <material><ambient>0.27 0.56 0.09 1</ambient><diffuse>0.27 0.56 0.09 1</diffuse></material>
+        <material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse></material>
       </visual>
       <collision name="addon_2_collision"><pose>0.084 0 -0.022 0 0.59 0</pose><geometry><box><size>0.004 0.174 0.052</size></box></geometry></collision>
       <visual name="addon_2"><pose>0.084 0 -0.022 0 0.59 0</pose><geometry><box><size>0.004 0.174 0.052</size></box></geometry>
-        <material><ambient>0.27 0.56 0.09 1</ambient><diffuse>0.27 0.56 0.09 1</diffuse></material>
+        <material><ambient>0.95 0.95 0.95 1</ambient><diffuse>0.95 0.95 0.95 1</diffuse></material>
       </visual>
     </link>
 

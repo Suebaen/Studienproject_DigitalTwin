@@ -72,9 +72,16 @@ def random_variant(seed):
     """Random armour: a few plates/shells/blades/masts in one or two random colours."""
     r = random.Random(seed)
 
-    def colour():
-        if r.random() < 0.25:                                    # dark / grey parts exist too
-            g = r.uniform(0.05, 0.6)
+    def colour():                                                # PLA on the competition bots is mostly black or white
+        k = r.random()
+        if k < 0.45:
+            g = r.uniform(0.02, 0.12)
+            return '%.2f %.2f %.2f' % (g, g, g)
+        if k < 0.75:
+            g = r.uniform(0.8, 1.0)
+            return '%.2f %.2f %.2f' % (g, g, g)
+        if k < 0.85:
+            g = r.uniform(0.3, 0.6)
             return '%.2f %.2f %.2f' % (g, g, g)
         h, sat, val = r.random(), r.uniform(0.5, 1), r.uniform(0.4, 1)
         rgb = [val * (1 - sat * max(0, min(1, abs((h * 6 + k) % 6 - 3) - 1))) for k in (0, 4, 2)]

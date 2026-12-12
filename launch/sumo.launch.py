@@ -45,7 +45,9 @@ def generate_launch_description():
                                          launch_arguments={'gz_args': flags + path}.items())]
 
     poses = '/world/jetbot_labor/dynamic_pose/info'      # true poses, only for sumo_referee.py
-    args = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock', poses + '@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V']
+    args = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock', poses + '@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V',
+            # teleport as a ROS service (collector/referee): ~1 ms instead of ~0.4 s CPU per 'ign service' call
+            '/world/jetbot_labor/set_pose@ros_gz_interfaces/srv/SetEntityPose']
     remaps = [(poses, '/sumo/poses')]
     for n in (1, 2):
         cam = '/world/jetbot_labor/model/jetbot_%d/link/base_link/sensor/camera/image' % n
