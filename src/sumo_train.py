@@ -94,7 +94,7 @@ def load(data):
                    float(r['opp_dist']) / SCALE, float(r['edge_dist']) / SCALE] for r in rows],
                  np.float32)
     y[:, 2] = np.minimum(y[:, 2], 1.0)
-    return imgs, y
+    return imgs, y, np.array([r['opponent'] for r in rows])
 
 
 def augment(x, y, torch):
@@ -173,20 +173,46 @@ def main():
     ap.add_argument('--out', default='sumo_net.onnx')
     ap.add_argument('--epochs', type=int, default=40)
     ap.add_argument('--batch', type=int, default=256)
+    ap.add_argument('--holdout', default='',
+                    help='opponent never trained on (e.g. opp_mast), tested at the end: '
+                         'does the net recognise a robot modification it has never seen?')
     a = ap.parse_args()
 
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
     parts = [load(d) for d in a.data]
     imgs = np.concatenate([p[0] for p in parts])
     y = np.concatenate([p[1] for p in parts])
+    opp = np.concatenate([p[2] for p in parts])
     n = len(y)
     idx = np.random.RandomState(0).permutation(n)
-    val, tr = idx[:n // 10], idx[n // 10:]
+    held = idx[opp[idx] == a.holdout]
+    idx = idx[opp[idx] != a.holdout]
+    val, tr = idx[:len(idx) // 10], idx[len(idx) // 10:]
+    print('train %d  val %d  holdout %d (%s)' % (len(tr), len(val), len(held), a.holdout or '-'))
     X = torch.from_numpy(imgs).to(dev)   # uint8 on GPU, ~5 GB per 100k images
     Y = torch.from_numpy(y).to(dev)
 
     def batch(ids):
         return X[ids].permute(0, 3, 1, 2).float() / 255.0, Y[ids]
+
+    def evaluate(model, ids):
+        model.eval()
+        outs, vl = [], 0.0
+        with torch.no_grad():
+            for i in range(0, len(ids), 1024):
+                xb, yb = batch(torch.from_numpy(ids[i:i + 1024]).to(dev))
+                o = model(xb)
+                vl += loss_fn(o, yb, torch).item() * len(yb)
+                outs.append(o)
+        o, yv = torch.cat(outs), Y[torch.from_numpy(ids).to(dev)]
+        vis = yv[:, 0] > 0.5
+        hit = ((o[:, 0] > 0) == vis).float()
+        txt = 'vis_acc %.3f (seen %.3f, not seen %.3f)  x_err %.3f  dist_err %.3fm  edge_err %.3fm' % (
+            hit.mean().item(), hit[vis].mean().item(), hit[~vis].mean().item(),
+            (o[vis, 1] - yv[vis, 1]).abs().mean().item(),
+            ((o[vis, 2] - yv[vis, 2]).abs().mean() * SCALE).item(),
+            ((o[:, 3] - yv[:, 3]).abs().mean() * SCALE).item())
+        return vl / len(ids), txt
 
     model = build_model().to(dev)
     opt = torch.optim.AdamW(model.parameters(), 2e-3, weight_decay=1e-4)
@@ -205,28 +231,19 @@ def main():
             loss.backward()
             opt.step()
             sched.step()
-        model.eval()
-        outs, vl = [], 0.0
-        with torch.no_grad():
-            for i in range(0, len(val), 1024):
-                xb, yb = batch(torch.from_numpy(val[i:i + 1024]).to(dev))
-                o = model(xb)
-                vl += loss_fn(o, yb, torch).item() * len(yb)
-                outs.append(o)
-        o, yv = torch.cat(outs), Y[torch.from_numpy(val).to(dev)]
-        vis = yv[:, 0] > 0.5
-        acc = ((o[:, 0] > 0) == vis).float().mean().item()
-        x_err = (o[vis, 1] - yv[vis, 1]).abs().mean().item()
-        d_err = ((o[vis, 2] - yv[vis, 2]).abs().mean() * SCALE).item()
-        e_err = ((o[:, 3] - yv[:, 3]).abs().mean() * SCALE).item()
-        vl /= len(val)
-        print('ep %2d  loss %.4f  vis_acc %.3f  x_err %.3f  dist_err %.3fm  edge_err %.3fm'
-              % (ep, vl, acc, x_err, d_err, e_err), flush=True)
+        vl, txt = evaluate(model, val)
+        print('ep %2d  loss %.4f  %s' % (ep, vl, txt), flush=True)
         if vl < best:
             best = vl
             torch.save(model.state_dict(), pth)
 
     model.load_state_dict(torch.load(pth))
+    print('--- best model, per opponent (validation) ---')
+    for name in sorted(set(opp[val])):
+        print('%-10s %s' % (name, evaluate(model, val[opp[val] == name])[1]))
+    if len(held):
+        print('--- HOLDOUT %s (never seen in training) ---' % a.holdout)
+        print('%-10s %s' % (a.holdout, evaluate(model, held)[1]))
     model.eval().cpu()
     torch.onnx.export(model, torch.zeros(1, 3, H, W), a.out, opset_version=11,
                       input_names=['image'], output_names=['out'], dynamo=False)
