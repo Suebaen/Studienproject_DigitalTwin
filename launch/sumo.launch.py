@@ -4,13 +4,18 @@ Per robot N (1, 2):
   /jetbot_N/camera/image_raw  (sensor_msgs/Image)   Gazebo -> ROS
   /jetbot_N/cmd_vel           (geometry_msgs/Twist) ROS -> Gazebo
   /sumo/poses                 (tf2_msgs/TFMessage)  Gazebo -> ROS, model poses for the referee
+
+Arguments: gui:=true|false  drivers:=true|false  bot1:=/bot2:=<model>, e.g.
+  bot1:=jetbot_mod_keil_ballast  (any gazebo/models/jetbot* with a camera)
 """
 import os
+import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
-from launch.conditions import IfCondition, UnlessCondition
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            SetEnvironmentVariable)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -22,11 +27,22 @@ def generate_launch_description():
     world = os.path.join(share, 'gazebo', 'worlds', 'jetbot_labor.sdf')
 
     gz_launch = os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
-    gz_gui, gz_server = [IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(gz_launch),
-        launch_arguments={'gz_args': flags + world}.items(),
-        condition=cond(LaunchConfiguration('gui')))
-        for flags, cond in (('-r ', IfCondition), ('-r -s ', UnlessCondition))]   # -s = no GUI (faster for data collection)
+
+    def gazebo(context):
+        text = open(world).read()
+        path = world
+        for n in (1, 2):                          # swap in a modded robot model
+            model = LaunchConfiguration('bot%d' % n).perform(context)
+            old = '<uri>model://jetbot</uri>\n      <name>jetbot_%d</name>' % n
+            assert old in text, 'world file changed, update sumo.launch.py'
+            text = text.replace(old, old.replace('model://jetbot<', 'model://%s<' % model))
+        if text != open(world).read():
+            f = tempfile.NamedTemporaryFile('w', suffix='.sdf', prefix='sumo_', delete=False)
+            f.write(text)
+            path = f.name
+        flags = '-r ' if LaunchConfiguration('gui').perform(context) == 'true' else '-r -s '   # -s: no GUI
+        return [IncludeLaunchDescription(PythonLaunchDescriptionSource(gz_launch),
+                                         launch_arguments={'gz_args': flags + path}.items())]
 
     poses = '/world/jetbot_labor/dynamic_pose/info'      # true poses, only for sumo_referee.py
     args = ['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock', poses + '@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V']
@@ -53,8 +69,9 @@ def generate_launch_description():
         SetEnvironmentVariable('IGN_GAZEBO_RESOURCE_PATH', models),  # Fortress (Humble)
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('drivers', default_value='false'),
-        gz_gui,
-        gz_server,
+        DeclareLaunchArgument('bot1', default_value='jetbot'),
+        DeclareLaunchArgument('bot2', default_value='jetbot'),
+        OpaqueFunction(function=gazebo),
         bridge,
         *drivers,
     ])

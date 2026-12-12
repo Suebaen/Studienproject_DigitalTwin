@@ -1,0 +1,592 @@
+<?xml version="1.0"?>
+<sdf version="1.8">
+
+  <model name="jetbot_mod_keil_ballast">
+
+    <static>false</static>
+    <self_collide>false</self_collide>
+
+    <!-- ====================================== -->
+    <!-- Main chassis                           -->
+    <!-- ====================================== -->
+
+    <link name="base_link">
+
+      <pose>0 0 0.045 0 0 0</pose>
+
+      <!-- Mass and inertia of the simplified chassis. Centre of mass 22 mm behind the
+           wheel axle like the real bot (team CAD: axle X=-22, chassis centre X=0), so the
+           caster carries part of the weight - matters for traction when pushing. -->
+      <inertial>
+        <pose>-0.022 0 0 0 0 0</pose>
+        <mass>0.8</mass>
+        <inertia>
+            <ixx>0.00069148</ixx>
+            <iyy>0.00127211</iyy>
+            <izz>0.00179909</izz>
+            <ixy>0</ixy>
+            <ixz>0</ixz>
+            <iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <!-- Main chassis collision -->
+      <collision name="chassis_collision">
+        <geometry>
+          <box>
+            <size>0.1336 0.0956 0.0351</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <!-- Lower chassis plate -->
+      <visual name="lower_plate">
+        <pose>0 0 -0.01845 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.134 0.096 0.0018</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Main chassis housing -->
+      <visual name="chassis_housing">
+        <geometry>
+          <box>
+            <size>0.1336 0.0956 0.0351</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Upper chassis plate -->
+      <visual name="upper_plate">
+        <pose>0 0 0.01845 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.134 0.096 0.0018</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- ====================================== -->
+      <!-- Jetson Nano                            -->
+      <!-- ====================================== -->
+
+      <!-- Main circuit board -->
+      <visual name="jetson_board">
+        <pose>-0.01 0 0.026 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.100 0.079 0.00157</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Heatsink base -->
+      <visual name="heatsink_base">
+        <pose>-0.015 0 0.034 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.060 0.055 0.008</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Heatsink fins -->
+      <visual name="heatsink_fin_01">
+        <pose>-0.015 -0.025 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <visual name="heatsink_fin_02">
+        <pose>-0.015 -0.015 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <visual name="heatsink_fin_03">
+        <pose>-0.015 -0.005 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <visual name="heatsink_fin_04">
+        <pose>-0.015 0.005 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <visual name="heatsink_fin_05">
+        <pose>-0.015 0.015 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <visual name="heatsink_fin_06">
+        <pose>-0.015 0.025 0.047 0 0 0</pose>
+        <geometry>
+          <box><size>0.060 0.003 0.018</size></box>
+        </geometry>
+        <material>
+          <ambient>0.10 0.10 0.10 1</ambient>
+          <diffuse>0.10 0.10 0.10 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Electronics collision -->
+      <collision name="electronics_collision">
+        <pose>-0.01 0 0.041 0 0 0</pose>
+        <geometry>
+          <box><size>0.100 0.079 0.030</size></box>
+        </geometry>
+      </collision>
+
+      <!-- ====================================== -->
+      <!-- Wi-Fi antennas                         -->
+      <!-- ====================================== -->
+
+      <!-- Left antenna mounting base -->
+      <visual name="left_antenna_mount">
+      <pose>-0.055 0.038 0.024 0 0 0</pose>
+      <geometry>
+          <cylinder>
+          <radius>0.005</radius>
+          <length>0.010</length>
+          </cylinder>
+      </geometry>
+      <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.08 0.08 0.08 1</diffuse>
+      </material>
+      </visual>
+
+      <!-- Left Wi-Fi antenna -->
+      <visual name="left_antenna">
+      <pose>-0.055 0.038 0.079 0 0 0</pose>
+      <geometry>
+          <cylinder>
+          <radius>0.0035</radius>
+          <length>0.100</length>
+          </cylinder>
+      </geometry>
+      <material>
+          <ambient>0.03 0.03 0.03 1</ambient>
+          <diffuse>0.03 0.03 0.03 1</diffuse>
+      </material>
+      </visual>
+
+      <!-- Right antenna mounting base -->
+      <visual name="right_antenna_mount">
+      <pose>-0.055 -0.038 0.024 0 0 0</pose>
+      <geometry>
+          <cylinder>
+          <radius>0.005</radius>
+          <length>0.010</length>
+          </cylinder>
+      </geometry>
+      <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.08 0.08 0.08 1</diffuse>
+      </material>
+      </visual>
+
+      <!-- Right Wi-Fi antenna -->
+      <visual name="right_antenna">
+      <pose>-0.055 -0.038 0.079 0 0 0</pose>
+      <geometry>
+          <cylinder>
+          <radius>0.0035</radius>
+          <length>0.100</length>
+          </cylinder>
+      </geometry>
+      <material>
+          <ambient>0.03 0.03 0.03 1</ambient>
+          <diffuse>0.03 0.03 0.03 1</diffuse>
+      </material>
+      </visual>
+
+      <!-- ====================================== -->
+      <!-- Camera assembly                        -->
+      <!-- ====================================== -->
+
+      <!-- Camera support -->
+      <visual name="camera_mount">
+        <pose>0.050 0 0.037 0 0 0</pose>
+        <geometry>
+          <box><size>0.015 0.025 0.035</size></box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Camera circuit board -->
+      <visual name="camera_board">
+        <pose>0.061 0 0.060 0 0.20 0</pose>
+        <geometry>
+          <box><size>0.003 0.025 0.024</size></box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.35 0.12 1</ambient>
+          <diffuse>0.08 0.35 0.12 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Camera lens -->
+      <visual name="camera_lens">
+        <pose>0.070 0 0.058 0 1.770796 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.007</radius>
+            <length>0.012</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.03 0.03 0.03 1</ambient>
+          <diffuse>0.03 0.03 0.03 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Camera sensor -->
+      <sensor name="camera" type="camera">
+        <pose>0.078 0 0.056 0 0.20 0</pose>
+
+        <always_on>true</always_on>
+        <update_rate>15</update_rate>
+        <visualize>true</visualize>
+
+        <camera>
+          <!-- 160 deg like the Waveshare IMX219 wide-angle lens (unverified).
+               Gazebo renders a pinhole, which at 160 deg squashes the centre, so it is
+               rendered at 640x640 (enough for the fisheye centre) and warped to a 224x224 fisheye by sumo_train.sim_to_fisheye(). -->
+          <horizontal_fov>2.7925268</horizontal_fov>
+
+          <image>
+            <width>640</width>
+            <height>640</height>
+            <format>R8G8B8</format>
+          </image>
+
+          <clip>
+            <near>0.01</near>
+            <far>15.0</far>
+          </clip>
+        </camera>
+      </sensor>
+
+      <collision name="addon_0_collision"><pose>0.1075 0 -0.0240 0 0.458 0</pose><geometry><box><size>0.0836 0.130 0.003</size></box></geometry><surface><friction><ode><mu>0.3</mu><mu2>0.3</mu2></ode></friction></surface></collision>
+      <visual name="addon_0"><pose>0.1075 0 -0.0240 0 0.458 0</pose><geometry><box><size>0.0836 0.130 0.003</size></box></geometry>
+        <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+      </visual>
+    </link>
+
+    <!-- ====================================== -->
+    <!-- Left drive wheel                       -->
+    <!-- ====================================== -->
+
+    <link name="left_wheel">
+
+      <pose>0 0.05914 0.033625 -1.570796 0 0</pose>
+
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>0.00001509</ixx>
+          <iyy>0.00001509</iyy>
+          <izz>0.00002827</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <!-- Tire collision -->
+      <collision name="tire_collision">
+        <geometry>
+          <cylinder>
+            <radius>0.033625</radius>
+            <length>0.01513</length>
+          </cylinder>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+
+      <!-- Black rubber tire -->
+      <visual name="tire">
+        <geometry>
+          <cylinder>
+            <radius>0.033625</radius>
+            <length>0.01513</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.025 0.025 0.025 1</ambient>
+          <diffuse>0.025 0.025 0.025 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Wheel rim -->
+      <visual name="rim">
+        <geometry>
+          <cylinder>
+            <radius>0.026</radius>
+            <length>0.0155</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+        </material>
+      </visual>
+
+    </link>
+
+    <!-- ====================================== -->
+    <!-- Right drive wheel                      -->
+    <!-- ====================================== -->
+
+    <link name="right_wheel">
+
+      <pose>0 -0.05914 0.033625 -1.570796 0 0</pose>
+
+      <inertial>
+        <mass>0.05</mass>
+        <inertia>
+          <ixx>0.00001509</ixx>
+          <iyy>0.00001509</iyy>
+          <izz>0.00002827</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <!-- Tire collision -->
+      <collision name="tire_collision">
+        <geometry>
+          <cylinder>
+            <radius>0.033625</radius>
+            <length>0.01513</length>
+          </cylinder>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>1.0</mu>
+              <mu2>1.0</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+
+      <!-- Black rubber tire -->
+      <visual name="tire">
+        <geometry>
+          <cylinder>
+            <radius>0.033625</radius>
+            <length>0.01513</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.025 0.025 0.025 1</ambient>
+          <diffuse>0.025 0.025 0.025 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Wheel rim -->
+      <visual name="rim">
+        <geometry>
+          <cylinder>
+            <radius>0.026</radius>
+            <length>0.0155</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+        </material>
+      </visual>
+
+    </link>
+
+    <!-- ====================================== -->
+    <!-- Rear ball caster                       -->
+    <!-- ====================================== -->
+
+    <link name="caster">
+
+      <pose>-0.052 0 0.0125 0 0 0</pose>
+
+      <inertial>
+        <mass>0.02</mass>
+        <inertia>
+          <ixx>0.00000125</ixx>
+          <iyy>0.00000125</iyy>
+          <izz>0.00000125</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <collision name="caster_collision">
+        <geometry>
+          <sphere>
+            <radius>0.0125</radius>
+          </sphere>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.05</mu>
+              <mu2>0.05</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+
+      <visual name="caster_ball">
+        <geometry>
+          <sphere>
+            <radius>0.0125</radius>
+          </sphere>
+        </geometry>
+        <material>
+          <ambient>0.65 0.65 0.65 1</ambient>
+          <diffuse>0.65 0.65 0.65 1</diffuse>
+        </material>
+      </visual>
+
+    </link>
+
+    <!-- ====================================== -->
+    <!-- Wheel joints                           -->
+    <!-- ====================================== -->
+
+    <joint name="left_wheel_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>left_wheel</child>
+
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e16</lower>
+          <upper>1e16</upper>
+          <effort>0.2</effort>
+        </limit>
+      </axis>
+    </joint>
+
+    <joint name="right_wheel_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>right_wheel</child>
+
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e16</lower>
+          <upper>1e16</upper>
+          <effort>0.2</effort>
+        </limit>
+      </axis>
+    </joint>
+
+    <!-- Free rotating support ball -->
+    <joint name="caster_joint" type="ball">
+      <parent>base_link</parent>
+      <child>caster</child>
+    </joint>
+
+    <!-- ====================================== -->
+    <!-- Differential drive controller          -->
+    <!-- ====================================== -->
+
+    <plugin filename="gz-sim-diff-drive-system"
+            name="gz::sim::systems::DiffDrive">
+
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+
+      <wheel_separation>0.11828</wheel_separation>
+      <wheel_radius>0.033625</wheel_radius>
+
+      <max_linear_velocity>0.5</max_linear_velocity>
+      <min_linear_velocity>-0.5</min_linear_velocity>
+
+      <max_angular_velocity>3.0</max_angular_velocity>
+      <min_angular_velocity>-3.0</min_angular_velocity>
+
+      <max_linear_acceleration>1.0</max_linear_acceleration>
+      <max_angular_acceleration>3.0</max_angular_acceleration>
+
+      <odom_publish_frequency>50</odom_publish_frequency>
+
+    </plugin>
+
+    <!-- Joint state publisher -->
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+    </plugin>
+
+    <link name="mod_mass">
+      <pose>0.0870 0.0000 0.0100 0 0 0</pose>
+      <inertial><mass>0.21</mass><inertia><ixx>1e-5</ixx><iyy>1e-5</iyy><izz>1e-5</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    </link>
+    <joint name="mod_mass_joint" type="fixed"><parent>base_link</parent><child>mod_mass</child></joint>
+  </model>
+
+</sdf>

@@ -67,6 +67,13 @@ def labels(sx, sy, syaw, ox, oy):
     return int(visible), opp_x, dist, edge
 
 
+def facing(sx, sy, ox, oy, oyaw):
+    """Opponent heading relative to the line opponent -> us: (cos, sin).
+    cos = +1 it drives straight at us, -1 it shows us its back, sin = +-1 we see its side."""
+    phi = wrap(oyaw - math.atan2(sy - oy, sx - ox))
+    return math.cos(phi), math.sin(phi)
+
+
 def in_ring_point(rmax, rmin=0.0):
     r = math.sqrt(random.uniform(rmin ** 2, rmax ** 2))
     a = random.uniform(-math.pi, math.pi)
@@ -142,6 +149,9 @@ def selftest():
         s = sample_scene()
         assert math.hypot(s[0] - c[0], s[1] - c[1]) <= PLAY_R + 1e-9
         assert math.hypot(s[3] - s[0], s[4] - s[1]) >= MIN_SEP
+    # opponent straight ahead, facing us -> cos 1; turned 90 deg left -> we see its side
+    assert abs(facing(c[0], c[1], c[0] + 0.5, c[1], math.pi)[0] - 1) < 1e-9
+    assert abs(facing(c[0], c[1], c[0] + 0.5, c[1], math.pi / 2)[1] + 1) < 1e-9
     print('selftest ok')
 
 
@@ -163,7 +173,8 @@ def main():
     f = open(csv_path, 'a', newline='')
     w = csv.writer(f)
     if new_file:
-        w.writerow(['image', 'opp_visible', 'opp_x', 'opp_dist', 'edge_dist', 'opponent'])
+        w.writerow(['image', 'opp_visible', 'opp_x', 'opp_dist', 'edge_dist', 'opponent',
+                    'opp_cos', 'opp_sin', 'sx', 'sy', 'syaw', 'ox', 'oy', 'oyaw'])
     start = len(os.listdir(os.path.join(out, 'images')))       # resume
 
     last = {}
@@ -199,7 +210,9 @@ def main():
         name = '%07d.png' % i
         cv2.imwrite(os.path.join(out, 'images', name), sim_to_fisheye(img))
         v, x, d, e = labels(sx, sy, syaw, ox, oy)
-        w.writerow([name, v, '%.4f' % x, '%.4f' % d, '%.4f' % e, opp])
+        fc, fs = facing(sx, sy, ox, oy, oyaw)
+        w.writerow([name, v, '%.4f' % x, '%.4f' % d, '%.4f' % e, opp, '%.4f' % fc, '%.4f' % fs]
+                   + ['%.4f' % q for q in (sx, sy, syaw, ox, oy, oyaw)])      # raw poses: new labels later
         if i % 100 == 0:
             f.flush()
             node.get_logger().info('%d/%d  %.1f img/s' % (

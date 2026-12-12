@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 W, H = 128, 96       # model input, 4:3 like camera_host.py's 640x480
+MASK_BOTTOM = 0.80   # rows below are blacked out (>~33 deg below the axis): own mod/wedge must not look like the ring edge
 SCALE = 1.5          # dist / edge normalisation (= EDGE_MAX in the collector)
 
 
@@ -53,8 +54,9 @@ def prep(img_bgr):
     h, w = img_bgr.shape[:2]
     ch, cw = min(h, w * 3 // 4), min(w, h * 4 // 3)
     y, x = (h - ch) // 2, (w - cw) // 2
-    img = cv2.resize(img_bgr[y:y + ch, x:x + cw], (W, H), interpolation=cv2.INTER_AREA)
-    return img[:, :, ::-1]
+    img = cv2.resize(img_bgr[y:y + ch, x:x + cw], (W, H), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy()
+    img[int(H * MASK_BOTTOM):] = 0     # own front (wedge/bumper of a mod) must not look like the ring edge
+    return img
 
 
 def build_model():
@@ -130,6 +132,7 @@ def augment(x, y, torch):
     flip = torch.rand(n, device=dev) < 0.5                                       # mirror -> opp_x flips
     x[flip] = x[flip].flip(3)
     y[flip, 1] = -y[flip, 1]
+    x[:, :, int(x.shape[2] * MASK_BOTTOM):] = 0                                  # same mask as prep()
     return x.clamp(0, 1), y
 
 

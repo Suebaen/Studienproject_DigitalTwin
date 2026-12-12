@@ -14,8 +14,11 @@
 
       <pose>0 0 0.045 0 0 0</pose>
 
-      <!-- Mass and inertia of the simplified chassis -->
+      <!-- Mass and inertia of the simplified chassis. Centre of mass 22 mm behind the
+           wheel axle like the real bot (team CAD: axle X=-22, chassis centre X=0), so the
+           caster carries part of the weight - matters for traction when pushing. -->
       <inertial>
+        <pose>-0.022 0 0 0 0 0</pose>
         <mass>0.8</mass>
         <inertia>
             <ixx>0.00069148</ixx>
