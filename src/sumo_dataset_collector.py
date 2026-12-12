@@ -41,10 +41,26 @@ EDGE_MAX = 1.5
 Z_RING, Z_FLOOR = 0.012, 0.002
 
 SELF = 'jetbot_1'
-# opponent -> parking pose in the garage under the floor (see world file)
-PARK = {'jetbot_2': (-1.2, -3.0, -1.99), 'opp_wedge': (-4.0, -3.0, -1.99),
-        'opp_armor': (-3.4, -3.0, -1.99), 'opp_skirt': (-2.8, -3.0, -1.99),
-        'opp_mast': (-2.2, -3.0, -1.99)}
+
+
+def _world_file():
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        return os.path.join(get_package_share_directory('jetbot_digitaltwin'), 'gazebo', 'worlds', 'jetbot_labor.sdf')
+    except Exception:
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gazebo', 'worlds', 'jetbot_labor.sdf')
+
+
+def _garage():
+    """opponent name -> parking pose under the floor, read from the world file (make_variants.py writes it)."""
+    import re
+    park = {'jetbot_2': (-1.2, -3.0, -1.99)}
+    for name, pose in re.findall(r'<name>(opp_\w+)</name>\s*<pose>([^<]+)</pose>', open(_world_file()).read()):
+        park[name] = tuple(float(q) for q in pose.split()[:3])
+    return park
+
+
+PARK = _garage()
 
 
 def wrap(a):

@@ -124,6 +124,16 @@ def augment(x, y, torch):
         gone = y[:, 1].abs() > 0.95               # same FOV margin as the collector
         y[gone, 0] = 0.0
         y[gone, 1] = 0.0
+    # hue rotation + saturation in YIQ space: grey/black/white (ring, lab) stay, coloured things
+    # (= mostly the opponent) change colour -> 'a robot' must not mean 'a green robot'
+    T = torch.tensor([[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.523, 0.312]], device=dev)
+    th = torch.empty(n, device=dev).uniform_(-math.pi, math.pi) * (torch.rand(n, device=dev) < 0.7)
+    sat = torch.empty(n, device=dev).uniform_(0.6, 1.4)
+    R = torch.zeros(n, 3, 3, device=dev)
+    R[:, 0, 0] = 1
+    R[:, 1, 1], R[:, 1, 2] = sat * torch.cos(th), -sat * torch.sin(th)
+    R[:, 2, 1], R[:, 2, 2] = sat * torch.sin(th), sat * torch.cos(th)
+    x = torch.einsum('nij,njhw->nihw', torch.linalg.inv(T) @ R @ T, x)
     x = x * torch.empty(n, 1, 1, 1, device=dev).uniform_(0.5, 1.5)              # brightness
     x = x * torch.empty(n, 3, 1, 1, device=dev).uniform_(0.8, 1.2)              # white balance
     m = x.mean((1, 2, 3), keepdim=True)

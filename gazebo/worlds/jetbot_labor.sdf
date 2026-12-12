@@ -2609,31 +2609,73 @@
          until sumo_dataset_collector.py teleports one into the ring -->
     <model name="garage">
       <static>true</static>
-      <pose>-2.5 -3.0 -2.05 0 0 0</pose>
+      <pose>-2.6 -3.0 -2.05 0 0 0</pose>
       <link name="link">
-        <collision name="collision"><geometry><box><size>4 1 0.1</size></box></geometry></collision>
+        <collision name="collision"><geometry><box><size>5 1.6 0.1</size></box></geometry></collision>
       </link>
     </model>
+    <!-- garage begin -->
     <include>
       <uri>model://jetbot_wedge</uri>
       <name>opp_wedge</name>
-      <pose>-4.00 -3.0 -1.99 0 0 0</pose>
+      <pose>-4.60 -3.30 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_armor</uri>
       <name>opp_armor</name>
-      <pose>-3.40 -3.0 -1.99 0 0 0</pose>
+      <pose>-4.10 -3.30 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_skirt</uri>
       <name>opp_skirt</name>
-      <pose>-2.80 -3.0 -1.99 0 0 0</pose>
+      <pose>-3.60 -3.30 -1.99 0 0 0</pose>
     </include>
     <include>
       <uri>model://jetbot_mast</uri>
       <name>opp_mast</name>
-      <pose>-2.20 -3.0 -1.99 0 0 0</pose>
+      <pose>-3.10 -3.30 -1.99 0 0 0</pose>
     </include>
+    <include>
+      <uri>model://jetbot_rand0</uri>
+      <name>opp_rand0</name>
+      <pose>-2.60 -3.30 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand1</uri>
+      <name>opp_rand1</name>
+      <pose>-2.10 -3.30 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand2</uri>
+      <name>opp_rand2</name>
+      <pose>-1.60 -3.30 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand3</uri>
+      <name>opp_rand3</name>
+      <pose>-4.60 -2.70 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand4</uri>
+      <name>opp_rand4</name>
+      <pose>-4.10 -2.70 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand5</uri>
+      <name>opp_rand5</name>
+      <pose>-3.60 -2.70 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand6</uri>
+      <name>opp_rand6</name>
+      <pose>-3.10 -2.70 -1.99 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://jetbot_rand7</uri>
+      <name>opp_rand7</name>
+      <pose>-2.60 -2.70 -1.99 0 0 0</pose>
+    </include>
+    <!-- garage end -->
 
   </world>
 </sdf>

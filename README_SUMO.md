@@ -25,10 +25,18 @@ ros2 launch jetbot_digitaltwin sumo.launch.py drivers:=true
 # ... und in einem zweiten Terminal setzt der Schiedsrichter Runden auf und zählt Siege
 ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p rounds:=10
 
+# Mit CAD-Mod (Empfehlung, siehe unten) gegen einen normalen JetBot:
+ros2 launch jetbot_digitaltwin sumo.launch.py drivers:=true bot1:=jetbot_mod_keil_ballast
+
 # Einzeln, z. B. nur jetbot_1 gegen einen stehenden Gegner (Parameter siehe Kopf von sumo_driver_node.py):
-ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
-ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p opponent:=opp_armor   # Gegner: jetbot_2 oder opp_wedge/armor/skirt/mast
+ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true -p use_sim_time:=true
+ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p opponent:=opp_armor -p use_sim_time:=true
+# Gegner: jetbot_2 oder opp_wedge/armor/skirt/mast/rand0..rand7
 ```
+
+`use_sim_time:=true` (macht `drivers:=true` automatisch): Alle Zeiten (Rundenlimit,
+Wackeln, Zurücksetzen) laufen in Sim-Zeit. So hängt das Ergebnis nicht davon ab,
+wie ausgelastet der PC ist.
 
 Auf dem echten JetBot (im Jazzy-Container, neben `jetbot_camera_node.py` und
 `jetbot_motor_driver.py` aus [jetbot-ag/driver](https://github.com/Chombled/jetbot-ag)):
@@ -51,13 +59,15 @@ Motortreibers den Bot nach 0,5 s an.
 |---|---|
 | `gazebo/worlds/jetbot_labor.sdf` | Labor + **Sumo-Ring** (Ø 1,5 m, schwarz mit weißem Rand) + **jetbot_1/jetbot_2** + „Garage“ unter dem Boden für Gegner-Varianten |
 | `gazebo/models/jetbot/model.sdf` | Kamera auf 160° gestellt (siehe unten) |
-| `gazebo/make_variants.py` → `gazebo/models/jetbot_{wedge,armor,skirt,mast}` | **umgebaute Gegner**: Keil, Panzer, Schürzen, Mast – so wie andere Teams ihre Bots verändern |
+| `gazebo/make_variants.py` → `gazebo/models/jetbot_*` | **umgebaute Gegner** (4 von Hand + 8 zufällige) und **eigene Mods** `jetbot_mod_*`; trägt die Gegner auch in die Welt-Garage ein |
+| `cad/sumo_mods.py` → `cad/sumo_mods.FCStd`, `cad/stl/*.stl` | **CAD-Mods** zum Drucken (FreeCAD, parametrisch, Team-Halterung), Vorschau `cad/sumo_mods_preview.png` |
 | `launch/sumo.launch.py` | Gazebo + ROS-Bridge pro Bot: `/jetbot_N/camera/image_raw`, `/jetbot_N/cmd_vel`, dazu `/sumo/poses` für den Schiedsrichter. `gui:=false` = ohne Fenster |
 | `src/sumo_dataset_collector.py` | erzeugt den **Trainingsdatensatz** automatisch |
 | `src/sumo_train.py` | trainiert das Netz und exportiert `models/sumo_net.onnx` |
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege |
-| `models/sumo_net.onnx` | das trainierte Netz (1,6 MB) |
+| `models/sumo_net.onnx` | das trainierte Netz v1 (1,6 MB), Trainings-Log daneben |
+| `models/sumo_net_v2.onnx` | Version 2 (+ Blickrichtung des Gegners), siehe „Version 2“ |
 
 Jedes Skript mit Logik hat einen Selbsttest ohne ROS/Sim:
 `python3 src/sumo_dataset_collector.py --selftest`, `python3 src/sumo_driver_node.py --selftest`,
@@ -148,23 +158,58 @@ Farben und **echten Kollisionsformen** (sie schieben also auch anders):
 * `mast` – grünes Dach mit Mast und Fahne
 
 Der Collector setzt pro Bild zufällig einen davon (oder den normalen JetBot) als
-Gegner ein. Gelernt wird so „ein Roboter im Ring“, nicht „ein grüner JetBot“.
-Neue Varianten: Eintrag in `VARIANTS` in `gazebo/make_variants.py`, Skript ausführen,
-`<include>` in der Welt und Eintrag in `PARK` im Collector ergänzen.
+Gegner ein. Gelernt werden soll „ein Roboter im Ring“, nicht „ein grüner JetBot“.
+
+**Test, ob das wirklich klappt:** Netz ohne `armor` trainiert, dann nur auf `armor`
+geprüft (`--holdout opp_armor`). Ergebnis: Der rote Panzer wurde nur in **28 %** der
+Fälle erkannt (die vier bekannten Gegner: 98–99 %). Vier Varianten reichen also nicht,
+das Netz lernt sie auswendig. Deshalb:
+
+* **8 zufällige Gegner** (`rand0..rand7`): je 2–4 zufällige Teile (Dach, Seitenwände,
+  Schaufel, Front-/Heckplatte, Mast, Kiste, Schürze) in zufälliger Farbe.
+* **Farbdrehung** beim Training: Alle Farben werden zufällig im Farbkreis gedreht,
+  Grau/Schwarz/Weiß (Ring, Labor) bleiben gleich. Damit ist die Farbe des Gegners kein Merkmal mehr.
+
+Neue Varianten: Eintrag in `VARIANTS` in `gazebo/make_variants.py`, Skript ausführen.
+Es trägt die Modelle selbst in die Garage der Welt ein, der Collector liest sie von dort.
 
 ### 6. Robust gegen Sim ≠ Realität
 Simulierte Bilder sehen nie genau wie echte aus. Beim Training wird jedes Bild
 zufällig verändert: Helligkeit, Kontrast, Farbstich, Unschärfe, Rauschen,
-Spiegeln (dabei wird `opp_x` mitgespiegelt) und Zoom (siehe 4).
+Spiegeln (dabei wird `opp_x` mitgespiegelt), Zoom (siehe 4) und Farbdrehung (siehe 5).
+Der untere Bildrand (ab 80 % Höhe) wird schwarz gemacht: Dort sieht die Kamera
+den eigenen Keil/Mod, das soll das Netz nicht verwirren.
 So lernt das Netz Formen und Kanten statt exakter Pixelfarben.
 
 ## Ergebnisse
 
 ### Netz (Validierung auf ungesehenen Sim-Bildern)
-RESULTS_NET
+v1, 30 Epochen, ~92.000 Sim-Bilder (davon 10 % zur Prüfung zurückgehalten):
+
+| Gegner | erkannt (sichtbar/nicht sichtbar richtig) | Fehler Bildposition `opp_x` | Fehler Abstand | Fehler Randabstand |
+|---|---|---|---|---|
+| jetbot_2 (normal) | 98,9 % | 0,026 | 2,5 cm | 1,4 cm |
+| opp_armor | 98,7 % | 0,023 | 2,4 cm | 1,5 cm |
+| opp_mast | 99,0 % | 0,018 | 1,9 cm | 1,4 cm |
+| opp_skirt | 99,0 % | 0,015 | 1,5 cm | 1,4 cm |
+| opp_wedge | 98,6 % | 0,020 | 1,9 cm | 1,6 cm |
+
+`opp_x` geht von −1 bis +1 über 160°, 0,02 sind also ≈ 1,6°.
 
 ### Matches in der Simulation (`sumo_referee.py`, Start 60 cm auseinander, zufällige Blickrichtung)
-RESULTS_MATCH
+Beide Bots fahren mit demselben Netz (v1), 30 Runden pro Paarung, gleicher Zufalls-Seed.
+Nur `jetbot_1` bekommt den Mod, `jetbot_2` ist immer der normale JetBot:
+
+| jetbot_1 | Siege | Niederlagen | Patt | Ø Zeit bis Sieg |
+|---|---|---|---|---|
+| ohne Mod | 11 | 15 | 4 | 10,6 s |
+| `pflug` (V-Pflug) | 8 | 18 | 4 | 12,1 s |
+| `keil` (Keilschaufel) | 20 | 6 | 4 | 9,8 s |
+| `rammbock` | 25 | 5 | 0 | 5,7 s |
+| **`keil_ballast` (Keil + 150 g)** | **29** | **0** | 1 | **5,1 s** |
+| `ballast` (nur 150 g, kein Keil; Kontrolle) | 30 | 0 | 0 | – |
+
+Ohne Mod ist es ungefähr ausgeglichen (11 : 15), wie zu erwarten bei zwei gleichen Bots.
 
 **Wichtige Erkenntnis aus den Matches:** Frontal gegen einen gleich schweren Bot
 mit gleichen Reifen gibt es ein Patt, egal wie gut die Software ist. In Gazebo
@@ -178,6 +223,49 @@ Für den echten Wettkampf heißt das:
 
 Das bringt mehr als jede weitere Optimierung des Netzes.
 
+## CAD-Mods: Welcher schiebt am besten?
+
+`cad/sumo_mods.py` (FreeCAD, `freecadcmd cad/sumo_mods.py < /dev/null`) baut vier
+Front-Mods. Alle nutzen die **Halterung eures Teams** (Steg bei X = ±72 mm mit
+M3-Löchern, Fußplatte unter der Bodenplatte, Schrauben bei X = ±60, Y = ±24),
+so wie sie im Manta-Parameterblatt steht. Alle Maße stehen oben im Skript im Dict `P`.
+
+| Mod | Idee | Volumen |
+|---|---|---|
+| `keil` | flache Schaufel, Spitze 1 mm über dem Boden, hebt den Gegner an | 227 cm³ |
+| `keil_ballast` | gleicher Keil mit zwei Taschen für Ballast (Stahlmuttern, Bleiband) | 179 cm³ + Ballast |
+| `pflug` | V-Pflug, soll den Gegner zur Seite drehen | 48 cm³ |
+| `rammbock` | gerade Prallplatte | 37 cm³ |
+
+`cad/sumo_mods_preview.png` zeigt alle vier am JetBot-Modell des Teams.
+Für die Sim erzeugt `make_variants.py` daraus `jetbot_mod_*` (gleiche Form als
+Kollisionskörper, PLA-Reibung, Masse).
+
+**Empfehlung: `keil_ballast`**, mit 150–250 g Ballast in den Taschen. Die Tabelle oben
+zeigt ihn mit 29 : 0 vorn, und er gewinnt am schnellsten.
+
+**Warum, und was die Kontrolle zeigt:** Der Bot nur mit Ballast und *ohne* Keil
+gewinnt in der Sim genauso (30 : 0). Entscheidend ist also das **Gewicht**. Der
+Schwerpunkt des JetBot liegt 22 mm *hinter* der Antriebsachse, also teils auf dem Stützrad.
+Ballast vorne verschiebt ihn auf die Antriebsräder: mehr Normalkraft, also mehr
+Schubkraft, bevor die Räder durchdrehen. Der Keil allein bringt auch etwas (20 : 6),
+aber weniger. Der Pflug ist schlechter als gar nichts: Die schrägen Wände lenken
+den eigenen Bot vom Gegner weg.
+
+Trotzdem Keil + Ballast und nicht nur Ballast: Auf dem echten Tisch kann ein Keil
+unter den Gegner fahren und dessen Räder entlasten. Gazebos Kontaktmodell bildet das
+nur grob ab. Der Keil kostet nichts und hält den Ballast gleich mit.
+
+Hinweise zum Drucken:
+* **schwarz** drucken: Die Kamera sieht den unteren Rand des Mods. Das Netz blendet ihn
+  aus, aber ein schwarzer Mod stört am wenigsten (auch die Gegner-Erkennung der anderen Teams 😉).
+* Keilspitze mit 1,2 mm Dicke: langsam drucken, Spitze unten aufs Bett (keine Stützen nötig).
+* Vorher prüfen, ob es ein **Gewichtslimit** im Wettbewerb gibt.
+
+## Version 2: Kann man das beste Modell noch schlagen?
+
+VERSION2
+
 ## Eigene Daten erzeugen und neu trainieren
 
 ```bash
@@ -186,7 +274,10 @@ ros2 launch jetbot_digitaltwin sumo.launch.py gui:=false
 ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p samples:=20000 -p out_dir:=$HOME/sumo_dataset/w0
 
 # Training (PC mit GPU; braucht torch, torchvision, onnx)
-python3 src/sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx --epochs 40
+python3 src/sumo_train.py --data ~/sumo_dataset/w* --out models/sumo_net.onnx --epochs 30
+# v2 (mit Blickrichtung des Gegners), Test mit einem nie gesehenen Gegner:
+python3 src/sumo_train.py --heading --data ... --out models/sumo_net_v2.onnx
+python3 src/sumo_train.py --holdout opp_armor --data ... --out /tmp/test.onnx
 ```
 
 Eine Sim schafft etwa 2 Bilder/s, weil jeder Teleport-Aufruf ~0,5 s auf die

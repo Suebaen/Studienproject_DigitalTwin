@@ -11,7 +11,7 @@ Copy sumo_driver_node.py, sumo_train.py (for prep()) and sumo_net.onnx to the bo
 Real bot (next to jetbot_camera_node.py + jetbot_motor_driver.py):
     python3 sumo_driver_node.py --ros-args -p model:=/jetbot/sumo_net.onnx
 Sim (one per robot):
-    ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
+    ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true -p use_sim_time:=true
 
 Behaviour, in priority order:
   0. (v2 model only) opponent close and charging straight at us -> matador: dodge sideways
@@ -26,7 +26,6 @@ The model file decides v1/v2: v2 has 6 outputs (+ opponent heading), see sumo_tr
 import math
 import os
 import sys
-import time
 
 import cv2
 import numpy as np
@@ -102,12 +101,13 @@ class SumoDriver(Node):
 
     def on_image(self, msg):
         vis, ox, dist, edge, facing = self.infer(msg)
-        v, w = decide(self, vis, ox, dist, edge, time.monotonic(), facing)
+        now = self.get_clock().now().nanoseconds * 1e-9        # sim time with use_sim_time:=true
+        v, w = decide(self, vis, ox, dist, edge, now, facing)
         t = Twist()
         t.linear.x, t.angular.z = v, w
         self.pub.publish(t)
-        if time.monotonic() - self.last_log > 1.0:
-            self.last_log = time.monotonic()
+        if abs(now - self.last_log) > 1.0:
+            self.last_log = now
             self.get_logger().info('opp %s x=%+.2f d=%.2fm facing=%s  edge=%.2fm  ->  v=%+.2f w=%+.2f'
                                    % ('YES' if vis else 'no ', ox, dist,
                                       '-' if facing is None else '%+.1f' % facing, edge, v, w))

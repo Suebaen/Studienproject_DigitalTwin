@@ -1,0 +1,38 @@
+train 70951  val 7883  holdout 0 (-)
+ep  0  loss 0.9001  vis_acc 0.796 (seen 0.685, not seen 0.866)  x_err 0.196  dist_err 0.120m  edge_err 0.101m
+ep  1  loss 0.3548  vis_acc 0.939 (seen 0.959, not seen 0.926)  x_err 0.073  dist_err 0.088m  edge_err 0.073m
+ep  2  loss 0.2464  vis_acc 0.962 (seen 0.966, not seen 0.959)  x_err 0.061  dist_err 0.059m  edge_err 0.059m
+ep  3  loss 0.1898  vis_acc 0.971 (seen 0.981, not seen 0.964)  x_err 0.044  dist_err 0.051m  edge_err 0.048m
+ep  4  loss 0.1653  vis_acc 0.975 (seen 0.965, not seen 0.981)  x_err 0.040  dist_err 0.043m  edge_err 0.048m
+ep  5  loss 0.1533  vis_acc 0.979 (seen 0.966, not seen 0.987)  x_err 0.042  dist_err 0.046m  edge_err 0.031m
+ep  6  loss 0.1473  vis_acc 0.976 (seen 0.972, not seen 0.979)  x_err 0.034  dist_err 0.039m  edge_err 0.037m
+ep  7  loss 0.1956  vis_acc 0.982 (seen 0.980, not seen 0.983)  x_err 0.046  dist_err 0.052m  edge_err 0.092m
+ep  8  loss 0.1983  vis_acc 0.981 (seen 0.971, not seen 0.988)  x_err 0.060  dist_err 0.054m  edge_err 0.068m
+ep  9  loss 0.1402  vis_acc 0.979 (seen 0.957, not seen 0.993)  x_err 0.042  dist_err 0.034m  edge_err 0.027m
+ep 10  loss 0.1149  vis_acc 0.985 (seen 0.983, not seen 0.987)  x_err 0.030  dist_err 0.037m  edge_err 0.026m
+ep 11  loss 0.1394  vis_acc 0.984 (seen 0.974, not seen 0.989)  x_err 0.049  dist_err 0.034m  edge_err 0.026m
+ep 12  loss 0.1545  vis_acc 0.984 (seen 0.972, not seen 0.992)  x_err 0.038  dist_err 0.055m  edge_err 0.055m
+ep 13  loss 0.1089  vis_acc 0.985 (seen 0.982, not seen 0.987)  x_err 0.029  dist_err 0.032m  edge_err 0.025m
+ep 14  loss 0.1056  vis_acc 0.986 (seen 0.982, not seen 0.988)  x_err 0.033  dist_err 0.029m  edge_err 0.021m
+ep 15  loss 0.1117  vis_acc 0.984 (seen 0.970, not seen 0.992)  x_err 0.027  dist_err 0.030m  edge_err 0.030m
+ep 16  loss 0.1085  vis_acc 0.986 (seen 0.978, not seen 0.991)  x_err 0.031  dist_err 0.027m  edge_err 0.028m
+ep 17  loss 0.0977  vis_acc 0.987 (seen 0.982, not seen 0.990)  x_err 0.026  dist_err 0.029m  edge_err 0.021m
+ep 18  loss 0.1021  vis_acc 0.986 (seen 0.973, not seen 0.994)  x_err 0.026  dist_err 0.027m  edge_err 0.022m
+ep 19  loss 0.0976  vis_acc 0.988 (seen 0.980, not seen 0.993)  x_err 0.027  dist_err 0.026m  edge_err 0.022m
+ep 20  loss 0.0959  vis_acc 0.987 (seen 0.979, not seen 0.992)  x_err 0.024  dist_err 0.024m  edge_err 0.026m
+ep 21  loss 0.0882  vis_acc 0.988 (seen 0.982, not seen 0.992)  x_err 0.024  dist_err 0.022m  edge_err 0.020m
+ep 22  loss 0.0885  vis_acc 0.988 (seen 0.986, not seen 0.989)  x_err 0.024  dist_err 0.022m  edge_err 0.021m
+ep 23  loss 0.0874  vis_acc 0.988 (seen 0.981, not seen 0.992)  x_err 0.022  dist_err 0.022m  edge_err 0.018m
+ep 24  loss 0.0933  vis_acc 0.987 (seen 0.979, not seen 0.992)  x_err 0.028  dist_err 0.024m  edge_err 0.022m
+ep 25  loss 0.0795  vis_acc 0.989 (seen 0.987, not seen 0.991)  x_err 0.021  dist_err 0.021m  edge_err 0.016m
+ep 26  loss 0.0790  vis_acc 0.988 (seen 0.986, not seen 0.990)  x_err 0.020  dist_err 0.020m  edge_err 0.014m
+ep 27  loss 0.0807  vis_acc 0.988 (seen 0.981, not seen 0.993)  x_err 0.020  dist_err 0.020m  edge_err 0.017m
+ep 28  loss 0.0806  vis_acc 0.988 (seen 0.980, not seen 0.994)  x_err 0.020  dist_err 0.020m  edge_err 0.015m
+ep 29  loss 0.0803  vis_acc 0.988 (seen 0.980, not seen 0.993)  x_err 0.021  dist_err 0.020m  edge_err 0.015m
+--- best model, per opponent (validation) ---
+jetbot_2   vis_acc 0.989 (seen 0.980, not seen 0.995)  x_err 0.026  dist_err 0.025m  edge_err 0.014m
+opp_armor  vis_acc 0.987 (seen 0.984, not seen 0.989)  x_err 0.023  dist_err 0.024m  edge_err 0.015m
+opp_mast   vis_acc 0.990 (seen 0.985, not seen 0.992)  x_err 0.018  dist_err 0.019m  edge_err 0.014m
+opp_skirt  vis_acc 0.990 (seen 0.991, not seen 0.989)  x_err 0.015  dist_err 0.015m  edge_err 0.014m
+opp_wedge  vis_acc 0.986 (seen 0.989, not seen 0.984)  x_err 0.020  dist_err 0.019m  edge_err 0.016m
+exported /tmp/claude-1000/s/550812238187/scratchpad/v1/sumo_net.onnx (cv2.dnn parity ok), best val loss 0.0790

@@ -60,7 +60,7 @@ def generate_launch_description():
 
     # drivers:=true -> both robots fight with the trained net (camera only)
     drivers = [Node(package='jetbot_digitaltwin', executable='sumo_driver_node.py',
-                    namespace='jetbot_%d' % n, parameters=[{'sim': True}], output='screen',
+                    namespace='jetbot_%d' % n, parameters=[{'sim': True, 'use_sim_time': True}], output='screen',
                     condition=IfCondition(LaunchConfiguration('drivers')))
                for n in (1, 2)]
 

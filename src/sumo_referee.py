@@ -7,7 +7,9 @@ by whatever runs on /jetbot_N/cmd_vel, e.g. sumo_driver_node.py per robot.
     ros2 launch jetbot_digitaltwin sumo.launch.py
     ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true
     ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_2 -p sim:=true   # optional
-    ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p rounds:=20 -p opponent:=jetbot_2
+    ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p rounds:=20 -p opponent:=jetbot_2 -p use_sim_time:=true
+
+With use_sim_time:=true (drivers too) all timing is sim time: results do not depend on PC load.
 
 Rounds start like real sumo: robots 0.6 m apart, random facing (so they must search).
 A robot loses when its centre leaves the ring. Round timeout = draw.
@@ -16,7 +18,6 @@ import math
 import os
 import random
 import sys
-import time
 
 import rclpy
 from rclpy.node import Node
@@ -50,19 +51,32 @@ def main():
         req += [pose_txt(n, p[0], p[1], p[2], 0.0) for n, p in PARK.items() if n != opp]
         set_poses(req)
         poses.clear()
-        t0 = time.time()
+
+        def now():
+            return node.get_clock().now().nanoseconds * 1e-9
+        t0 = now()
         winner = 'draw'
-        while time.time() - t0 < timeout:
+        start = {}
+        while now() - t0 < timeout:
             rclpy.spin_once(node, timeout_sec=0.05)
-            if time.time() - t0 < 0.5 or SELF not in poses or opp not in poses:
+            if now() - t0 < 0.5 or SELF not in poses or opp not in poses:
                 continue                                      # let the teleport settle
+            start = start or dict(poses)
             out = [n for n in (SELF, opp)
                    if math.hypot(poses[n][0] - RING_C[0], poses[n][1] - RING_C[1]) > RING_R]
             if out:
                 winner = 'draw' if len(out) == 2 else (opp if out[0] == SELF else SELF)
                 break
+        moved = max(math.hypot(poses[n][0] - start[n][0], poses[n][1] - start[n][1]) for n in start) if start else 0
+        if winner == 'draw' and moved < 0.02:
+            # nobody moved a whole round: drivers not running or a lost ign-transport connection
+            # (cmd_vel never reaches DiffDrive under heavy load). Don't count it as a draw.
+            node.get_logger().error('round %d: no robot moved - drivers running? restart the sim' % (r + 1))
+            print('ABORTED', score)
+            rclpy.shutdown()
+            sys.exit(1)
         score[winner] += 1
-        node.get_logger().info('round %d: %s (%.1f s)  score %s' % (r + 1, winner, time.time() - t0, score))
+        node.get_logger().info('round %d: %s (%.1f s)  score %s' % (r + 1, winner, now() - t0, score))
     print('FINAL', score)
     rclpy.shutdown()
 

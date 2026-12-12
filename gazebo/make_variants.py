@@ -2,7 +2,9 @@
 """Generate JetBot variants from models/jetbot:
 
   jetbot_<name>      armored opponents (what other teams might build), no camera.
-                     Random opponents for src/sumo_dataset_collector.py.
+                     Random opponents for src/sumo_dataset_collector.py: 4 hand-made
+                     + N_RANDOM procedural ones (random shells/blades/masts/colours), so the
+                     net learns "a robot" and not 4 specific looks.
   jetbot_mod_<name>  our own CAD mods (cad/sumo_mods.py), WITH camera, for the
                      mod tournament (sumo.launch.py bot1:=jetbot_mod_keil_ballast).
 
@@ -11,7 +13,10 @@
 Boxes are in the base_link frame: +x forward, z = 0 is 4.5 cm above ground
 (ground = -0.045), chassis front face at x = 0.067.
 """
+import math
 import os
+import random
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 G = -0.045            # ground in base_link frame
@@ -53,9 +58,73 @@ VARIANTS = {
                       boxes=[('%.4f 0.0325 %.4f 0 0 -0.714' % (FRONT + 0.04, G + 0.001 + 0.0175), '0.099 0.003 0.035'),
                              ('%.4f -0.0325 %.4f 0 0 0.714' % (FRONT + 0.04, G + 0.001 + 0.0175), '0.099 0.003 0.035')],
                       mass=('%.4f 0 %.4f' % (FRONT + 0.03, G + 0.018), 0.05)),
+    'mod_ballast': dict(rgb='0.05 0.05 0.05', camera=True, boxes=[],      # control: 150 g, no wedge
+                        mass=('%.4f 0 %.4f' % (FRONT + 0.02, G + 0.010), 0.15)),
     'mod_keil_ballast': dict(rgb='0.05 0.05 0.05', camera=True, mu=PLA_MU,  # wedge + 150 g steel in front of the axle
                              boxes=[KEIL], mass=('%.4f 0 %.4f' % (FRONT + 0.02, G + 0.010), 0.06 + 0.15)),
 }
+
+
+N_RANDOM = 8
+
+
+def random_variant(seed):
+    """Random armour: a few plates/shells/blades/masts in one or two random colours."""
+    r = random.Random(seed)
+
+    def colour():
+        if r.random() < 0.25:                                    # dark / grey parts exist too
+            g = r.uniform(0.05, 0.6)
+            return '%.2f %.2f %.2f' % (g, g, g)
+        h, sat, val = r.random(), r.uniform(0.5, 1), r.uniform(0.4, 1)
+        rgb = [val * (1 - sat * max(0, min(1, abs((h * 6 + k) % 6 - 3) - 1))) for k in (0, 4, 2)]
+        return '%.2f %.2f %.2f' % tuple(rgb)
+    boxes = []
+    parts = r.sample(['top', 'sides', 'blade', 'front', 'rear', 'mast', 'box', 'skirt'], r.randint(2, 4))
+    for part in parts:
+        if part == 'top':
+            boxes.append(('%.3f 0 %.3f 0 0 0' % (r.uniform(-0.02, 0.02), r.uniform(0.05, 0.08)),
+                          '%.3f %.3f 0.004' % (r.uniform(0.12, 0.19), r.uniform(0.10, 0.17))))
+        elif part == 'sides':
+            y, h = r.uniform(0.06, 0.085), r.uniform(0.03, 0.09)
+            for sy in (-1, 1):
+                boxes.append(('0 %.3f %.3f 0 0 0' % (sy * y, -0.04 + h / 2 + 0.005), '%.3f 0.004 %.3f' % (r.uniform(0.12, 0.18), h)))
+        elif part == 'blade':
+            boxes.append(('%.3f 0 -0.022 0 %.2f 0' % (r.uniform(0.08, 0.1), r.uniform(0.3, 0.9)),
+                          '0.004 %.3f %.3f' % (r.uniform(0.12, 0.18), r.uniform(0.04, 0.07))))
+        elif part in ('front', 'rear'):
+            sx = 1 if part == 'front' else -1
+            boxes.append(('%.3f 0 %.3f 0 0 0' % (sx * r.uniform(0.075, 0.09), r.uniform(-0.02, 0.03)),
+                          '0.004 %.3f %.3f' % (r.uniform(0.1, 0.17), r.uniform(0.03, 0.08))))
+        elif part == 'mast':
+            h = r.uniform(0.08, 0.2)
+            boxes.append(('%.3f %.3f %.3f 0 0 0' % (r.uniform(-0.05, 0.03), r.uniform(-0.04, 0.04), 0.04 + h / 2),
+                          '0.008 0.008 %.3f' % h))
+        elif part == 'box':
+            sz = r.uniform(0.05, 0.09)
+            boxes.append(('%.3f 0 %.3f 0 0 %.2f' % (r.uniform(-0.03, 0.02), 0.03 + sz / 2, r.uniform(0, math.pi)),
+                          '%.3f %.3f %.3f' % (r.uniform(0.06, 0.12), r.uniform(0.06, 0.12), sz)))
+        else:                                                    # skirt
+            boxes.append(('0 0 -0.02 0 0 0', '%.3f %.3f 0.04' % (r.uniform(0.15, 0.19), r.uniform(0.14, 0.17))))
+    return dict(rgb=colour(), boxes=boxes)
+
+
+for _i in range(N_RANDOM):
+    VARIANTS['rand%d' % _i] = random_variant(_i)
+
+
+def update_world_garage():
+    """Write one <include> per opponent variant into the garage block of the world file."""
+    path = os.path.join(HERE, 'worlds', 'jetbot_labor.sdf')
+    text = open(path).read()
+    names = [n for n, v in VARIANTS.items() if not v.get('camera')]
+    inc = ''.join('    <include>\n      <uri>model://jetbot_%s</uri>\n      <name>opp_%s</name>\n'
+                  '      <pose>%.2f %.2f -1.99 0 0 0</pose>\n    </include>\n'
+                  % (n, n, -4.6 + 0.5 * (i % 7), -3.3 + 0.6 * (i // 7)) for i, n in enumerate(names))
+    new = re.sub(r'(    <!-- garage begin -->\n).*?(    <!-- garage end -->)', lambda m: m.group(1) + inc + m.group(2),
+                 text, flags=re.S)
+    assert new != text or inc in text, 'garage markers missing in world file'
+    open(path, 'w').write(new)
 
 
 def boxes_xml(v):
@@ -107,6 +176,7 @@ def main():
             '  <sdf version="1.8">model.sdf</sdf>\n  <description>Generated by make_variants.py'
             '</description>\n</model>\n' % name)
         print('wrote', d)
+    update_world_garage()
 
 
 if __name__ == '__main__':
