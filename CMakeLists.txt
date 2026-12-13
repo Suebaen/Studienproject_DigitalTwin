@@ -18,6 +18,7 @@ install(
     src/sumo_referee.py
     src/sumo_tournament.py
     src/sumo_oracle_driver.py
+    src/sumo_real_capture.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -35,7 +35,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sumo_train import SCALE, prep, sim_to_fisheye  # noqa: E402
+from sumo_train import SCALE, msg_to_bgr, prep, sim_to_fisheye  # noqa: E402
 
 
 def default_model():
@@ -84,9 +84,7 @@ class SumoDriver(Node):
         self.get_logger().info('sumo driver ready')
 
     def infer(self, msg):
-        img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
-        if msg.encoding == 'rgb8':
-            img = img[:, :, ::-1]
+        img = msg_to_bgr(msg)
         if self.sim:
             img = sim_to_fisheye(img)
         x = prep(img).astype(np.float32).transpose(2, 0, 1)[None] / 255.0

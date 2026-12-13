@@ -49,6 +49,12 @@ def sim_to_fisheye(img, half_fov=HALF_FOV, out=FISHEYE):
                      borderMode=cv2.BORDER_CONSTANT)
 
 
+def msg_to_bgr(msg):
+    """sensor_msgs/Image (bgr8 or rgb8, row padding allowed) -> BGR numpy image."""
+    img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
+    return img[:, :, ::-1] if msg.encoding == 'rgb8' else img
+
+
 def prep(img_bgr):
     """Centre 4:3 crop + resize to WxH -> uint8 RGB. Same for sim (square fisheye: crops
     top/bottom, keeps the full horizontal FOV) and the real 640x480 camera (no crop)."""

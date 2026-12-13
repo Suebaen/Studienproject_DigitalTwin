@@ -69,6 +69,7 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
 | `models/sumo_net.onnx` | das trainierte Netz, **v3m** = Version 3 + Manta-Daten (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
 | `models/sumo_net_v3.onnx`, `sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen: v2 als Ausweichlösung, falls v3 auf dem Nano zu langsam ist |
+| `src/sumo_real_capture.py` | **echte Bilder vom Bot** aufnehmen, gelabelt durch Hinstellen der Manta; misst die Erkennung real und die Rechenzeit auf dem Nano |
 | `src/sumo_oracle_driver.py` | Sparringspartner: gleiche Fahrregeln, aber perfekte Wahrnehmung aus der Sim (z. B. für die Manta) |
 | `gazebo/models/manta_meshes`, `jetbot_mod_manta`, `jetbot_manta_b/w` | die **Manta** des Teams (Original-STLs), siehe „Gegen die Manta“ |
 
@@ -528,5 +529,46 @@ Das spart ~4× CPU pro Sim.
    `edge_stop` erhöhen, falls der Bot zu spät bremst (echte Motoren rollen nach).
 5. **Erst mit echten Bildern testen**, bevor er fährt: `motor_driver` mit `-p backend:=dry`
    starten und im Log von `sumo_driver_node` prüfen, ob `opp`/`edge` stimmen.
-6. Falls die Erkennung real schlecht ist: ein paar hundert echte Bilder aufnehmen,
-   von Hand labeln und mit dem Sim-Datensatz zusammen nachtrainieren (Fine-Tuning).
+6. **Echte Bilder aufnehmen und das Netz real testen:** `src/sumo_real_capture.py` (siehe unten).
+
+### Echte Daten vom Bot: `sumo_real_capture.py`
+
+Misst in einer Sitzung (~30 min), wie gut das Netz auf **echten** Bildern ist und wie schnell es auf
+dem Nano läuft. Die Bilder werden dabei gelabelt gespeichert, im selben Format wie die Sim-Daten.
+`sumo_train.py --data` kann sie also direkt benutzen, z. B. für eine v4 mit echten Bildern.
+
+**Vorbereitung:**
+- Auf den Bot kopieren: `src/sumo_real_capture.py`, `src/sumo_train.py`, `models/sumo_net.onnx` in einen Ordner.
+- Nur `jetbot_camera_node.py` starten. **Nicht** `sumo_driver_node.py`, denn nichts darf fahren.
+- Maßband, die Manta, ~30 min.
+
+```bash
+python3 sumo_real_capture.py            # geführte Sitzung -> ~/sumo_real/<Datum_Uhrzeit>/
+```
+
+**Ablauf** (das Skript fragt alles nacheinander ab):
+1. Unseren Bot in den Ring stellen. Abstand **Frontstoßstange → weiße Linie geradeaus** in cm eingeben.
+2. Wie steht die Manta? Schaufel zu uns / Rücken / Seite.
+3. Das Skript nennt 17 Positionen, z. B. „40 cm geradeaus, 25 cm links“. Gemessen wird vom Boden
+   **unter unserer Kamera** bis zur **Mitte der Manta**. Manta hinstellen, Enter drücken: Das Skript
+   macht 5 Bilder und zeigt sofort, was das Netz gesehen hat. `s` überspringt eine Position
+   (z. B. wenn sie außerhalb des Rings liegt), `n` beendet die Runde.
+4. Manta aus dem Bild nehmen, Enter: Bilder „kein Gegner“.
+5. Mehrere Runden: andere Stelle im Ring, andere Manta-Richtung, anderes Licht. `q` beendet.
+   Vier Runden ergeben ~400 Bilder.
+
+**Am Ende** steht ein Bericht auf dem Bildschirm und in `report_labels.txt`:
+- Manta erkannt in % und „kein Gegner“ richtig in %.
+- Fehler bei Position, Abstand und Rand, jeweils mit den Sim-Werten zum Vergleich.
+- **echtes Sichtfeld der Kamera**, geschätzt aus den weiten Positionen (Offener Punkt 1).
+- **Rechenzeit des Netzes auf dem Nano** und Bilder/s der Kamera (wichtig für die Frage v3m oder v2).
+
+Mit `--model sumo_net_v2.onnx` lässt sich gleich auch v2 testen.
+
+```bash
+python3 sumo_real_capture.py --free      # echten Kampf mitschneiden: 2 Bilder/s ohne Labels, Ctrl-C beendet
+# am PC: alte Sitzung mit einem anderen Netz neu bewerten (z. B. eine spätere v4)
+python3 src/sumo_real_capture.py --report ~/sumo_real/<Sitzung> --model models/sumo_net_v2.onnx
+```
+
+Danach den Ordner `~/sumo_real` auf den PC kopieren.
