@@ -73,8 +73,8 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
-| `models/sumo_net.onnx` | das trainierte Netz, **v3m** = Version 3 + Manta-Daten (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
-| `models/sumo_net_v3.onnx`, `sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen: v2 als Ausweichlösung, falls v3 auf dem Nano zu langsam ist |
+| `models/sumo_net.onnx` | das trainierte Netz, **v4** = echte Kamera + echte Bilder (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net_v3m.onnx`, `sumo_net_v3.onnx`, `sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen, auf das runde Sim-Fisheye trainiert. In der Sim nur mit `-p fisheye:=true`. Auf dem echten Bot unbrauchbar (siehe „Version 4“) |
 | `src/sumo_real_capture.py` | **echte Bilder vom Bot** aufnehmen, gelabelt durch Hinstellen der Manta; misst die Erkennung real und die Rechenzeit auf dem Nano |
 | `src/sumo_oracle_driver.py` | Sparringspartner: gleiche Fahrregeln, aber perfekte Wahrnehmung aus der Sim (z. B. für die Manta) |
 | `gazebo/models/manta_meshes`, `jetbot_mod_manta`, `jetbot_manta_b/w` | die **Manta** des Teams (Original-STLs), siehe „Gegen die Manta“ |
@@ -154,9 +154,9 @@ echtes Weitwinkelobjektiv liefert (Pixelabstand ∝ Winkel).
 `camera_host.py` liefert 640×480 (4:3). Das Netz bekommt deshalb in Sim *und*
 Realität denselben 4:3-Ausschnitt mit vollen 160° in der Breite.
 
-**Unsicher:** ob „160°“ horizontal oder diagonal gemeint ist (dann ≈128° horizontal).
-Gegen beides hilft die Zoom-Augmentation im Training (128°–160°, Labels werden
-exakt mitgerechnet). → *Bitte am echten Bot prüfen*, siehe „Offene Punkte“.
+**Seit v4 gemessen** (siehe „Version 4“): Die echte Kamera hat ~124° horizontal,
+füllt das ganze Bild ohne schwarzen Rand und schaut ~9° nach oben. `sim_to_real()`
+rechnet die Sim-Bilder darauf um.
 
 ### 5. Umgebaute Gegner (andere Teams)
 Andere Teams bauen Panzer, Keile usw. an ihre Bots (siehe `addons/` in jetbot-ag).
@@ -440,8 +440,8 @@ mit Keil (`-p opponents:=opp_manta`). Ein Ordner mit 3 000 Bildern wurde nie tra
 | **v3m** (v3-Architektur + Manta-Daten) | **98,6 %** | **2,6 cm** | **0,014** |
 
 v3m ist auf allen anderen Gegnern gleich gut wie v3. Im Duell v3m gegen v3 steht es 34 : 38
-(48 Unentschieden), also gleich stark. **v3m ist jetzt `models/sumo_net.onnx`**,
-v3 liegt als `sumo_net_v3.onnx` daneben.
+(48 Unentschieden), also gleich stark. v3m war danach das Standardnetz
+(seit v4: `models/sumo_net_v3m.onnx`), v3 liegt als `sumo_net_v3.onnx` daneben.
 
 **4. Kämpfe gegen die Manta** (Runden unser Bot : Manta; je die Hälfte auf beiden Seiten;
 alle mit Start-Check; Ballast = Gewicht in den Taschen des Keils):
@@ -498,6 +498,75 @@ ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p use_sim_time:=true
 ros2 run jetbot_digitaltwin sumo_dataset_collector.py --ros-args -p min_sep:=0.26 -p opponents:=opp_manta -p out_dir:=$HOME/sumo_dataset/m/w0
 ```
 
+## Version 4: echte Kamera + echte Bilder
+
+Der erste Test mit echten Bildern (`sumo_real_capture.py`, 16.12., 380 gelabelte Bilder
+im Labor) zeigte: **v3m versagt auf echten Bildern komplett.** Sie meldet immer einen
+Gegner in ~16 cm, auch wenn keiner da ist.
+
+| v3m auf echten Bildern | echt | Sim |
+|---|---|---|
+| Manta erkannt | 100 % | 98 % |
+| „kein Gegner“ richtig | **0 %** | 98 % |
+| Abstandsfehler | 55 cm | 2,6 cm |
+
+**Ursache: Die simulierte Kamera sah ganz anders aus als die echte.** Vermessen über
+die Manta an bekannten Stellen und die weiße Linie in bekanntem Abstand:
+
+| | Sim (bis v3m) | echt |
+|---|---|---|
+| Bild | rundes Fisheye, schwarze Ecken | ganzes 4:3-Bild gefüllt |
+| Sichtfeld horizontal | 160° | **~124°** (297 px/rad bei 640 px) |
+| Neigung | 11,5° nach unten | **~9° nach oben** (Horizont bei Zeile ~287 von 480) |
+| Höhe | 10 cm | 10 cm |
+| Farbe | neutral | stark rosa (IMX219 am Jetson) |
+
+**Was v4 anders macht:**
+1. `sim_to_real()` in `sumo_train.py` rechnet die gespeicherten Sim-Bilder auf die
+   echte Kamera um, also auf Sichtfeld, Neigung und Bildform. Neu sammeln war nicht nötig,
+   weil das Sim-Fisheye mehr abdeckt als die echte Kamera. Gegner außerhalb der ~124°
+   gelten als „nicht sichtbar“. Konstanten: `CAM_F`, `CAM_PITCH_UP`.
+2. Echte Bilder kommen mit ins Training (`--real`, ~10 % jeder Epoche).
+3. `sumo_driver_node.py` mit `sim:=true` rechnet genauso um. Alte Netze in der Sim:
+   `-p fisheye:=true`.
+
+**Ergebnis auf einer echten Runde, die nie trainiert wurde** (Runden 1–3 trainiert,
+Runde 4 getestet, `models/sumo_net_v4_realtest_train.log`):
+
+| | v3m | nur Kamera umgerechnet | **+ echte Bilder** |
+|---|---|---|---|
+| „kein Gegner“ richtig | 0 % | 0 % | **100 %** |
+| Manta gefunden | 100 % | 100 % | 82 % (bis 0,7 m: 100 %) |
+| Positionsfehler x | 0,32 | 0,30 | **0,045** (~4°) |
+| Abstandsfehler | 55 cm | 56 cm | **8,5 cm** |
+
+Die Kamera-Umrechnung allein reicht also nicht. Farbe und Umgebung sind zu
+verschieden, erst die echten Bilder bringen den Sprung. Übersehen wird die Manta
+nur ab 0,9 m. Die endgültige v4 (`models/sumo_net.onnx`) ist mit allen 4 Runden
+trainiert. In der Sim ist sie so gut wie v3m (98–99 % erkannt, ~2 cm Abstandsfehler).
+
+**Grenzen, ehrlich:**
+- Alle echten Bilder stammen aus **einem** Raum, von **einer** Stelle, bei **einem** Licht.
+  Die Testrunde hatte denselben Hintergrund. Woanders kann es schlechter sein.
+- Der Rand war immer 60–70 cm weit weg. **Wie der Rand von nah aussieht, hat v4 nie echt gesehen.**
+- Auf Bildern ohne Arena (Bot auf dem Tisch, Personen im Bild) meldet auch v4 fast immer
+  einen Gegner. Leute direkt am Ring könnten also stören.
+- Die Blickrichtung des Gegners (nur für `dodge`) ist auf echten Bildern unbrauchbar.
+- In der Sim noch nicht neu gegen andere Netze gekämpft.
+
+**Nächste Aufnahme** (je ~10 min, `sumo_real_capture.py`): Runden nah am Rand (~10 cm)
+und am Rand mit Blick nach außen, ein anderer Platz im Raum, anderes Licht und
+„kein Gegner“ mit Leuten um den Ring. Dann mit `--real` neu trainieren.
+
+```bash
+# v4: Sim-Daten + echte Sitzungen (je Runde ein Ordner mit labels.csv + images/)
+python3 src/sumo_train.py --heading --width 1.5 --extra 1 --epochs 15 \
+    --data ~/sumo_dataset/w* ~/sumo_dataset/[pqr]/w* ~/sumo_dataset/m/w{0..10} \
+    --real ~/sumo_real_dl/rounds/r0 ~/sumo_real_dl/rounds/r1 ~/sumo_real_dl/rounds/r2 ~/sumo_real_dl/rounds/r3 \
+    --out models/sumo_net.onnx
+# Test auf echter Runde, die nicht trainiert wird: statt --real ... r3 ->  --real-test .../r3
+```
+
 ## Eigene Daten erzeugen und neu trainieren
 
 ```bash
@@ -529,16 +598,15 @@ Das spart ~4× CPU pro Sim.
 
 ## Offene Punkte – bitte am echten Bot prüfen
 
-1. **Kamera-Sichtfeld:** ein Foto vom Ring aus der Bot-Perspektive machen und mit den
-   Sim-Bildern vergleichen. Ist das echte Bild deutlich enger oder weiter, in
-   `model.sdf` (`horizontal_fov`) und `sumo_train.py` (`HALF_FOV`) anpassen und neu sammeln.
-2. **Kamera steht auf dem Kopf?** → `camera_host.py --flip 2`.
-3. **Echter Ring** muss wie in der Sim aussehen: schwarz, weißer Rand, ~1,5 m.
+1. ~~Kamera-Sichtfeld~~: gemessen, siehe „Version 4“. Ändert sich die Kamerahalterung,
+   `CAM_F` / `CAM_PITCH_UP` in `sumo_train.py` neu bestimmen.
+2. ~~Kamera auf dem Kopf?~~ Nein, das Bild steht richtig.
+3. **Echter Ring:** 165 cm Durchmesser (Sim: 150 cm), Boden grau statt schwarz.
 4. **Fahrparameter kalibrieren:** `max_speed` ≤ `max_wheel_speed` des Motortreibers (0,4 m/s),
    `edge_stop` erhöhen, falls der Bot zu spät bremst (echte Motoren rollen nach).
 5. **Erst mit echten Bildern testen**, bevor er fährt: `motor_driver` mit `-p backend:=dry`
    starten und im Log von `sumo_driver_node` prüfen, ob `opp`/`edge` stimmen.
-6. **Echte Bilder aufnehmen und das Netz real testen:** `src/sumo_real_capture.py` (siehe unten).
+6. **Mehr echte Bilder:** nah am Rand, anderer Platz, anderes Licht (siehe „Version 4“, `src/sumo_real_capture.py` unten).
 
 ### Echte Daten vom Bot: `sumo_real_capture.py`
 

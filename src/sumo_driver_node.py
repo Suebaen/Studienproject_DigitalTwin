@@ -38,7 +38,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sumo_train import SCALE, msg_to_bgr, prep, sim_to_fisheye  # noqa: E402
+from sumo_train import SCALE, msg_to_bgr, prep, sim_to_fisheye, sim_to_real  # noqa: E402
 
 
 def default_model():
@@ -69,7 +69,8 @@ class SumoDriver(Node):
         self.contact_dist = float(p('contact_dist', 0.16).value)  # m camera -> opponent centre when touching
         self.wiggle_w = float(p('wiggle_w', 3.0).value)       # rad/s turn while wiggling
         self.wiggle_period = float(p('wiggle_period', 0.6).value)
-        self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> fisheye like the collector
+        self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> real camera like the training
+        self.fisheye = bool(p('fisheye', False).value)        # sim only: v1..v3m saw the round sim fisheye
         self.dry = bool(p('dry', not self.sim).value)         # real bot: only print, never drive unless dry:=false
         topic = p('topic', 'camera/image_raw').value          # real bot over the network: .../compressed
         # matador (v2 model only): dodge an opponent that charges straight at us
@@ -98,7 +99,7 @@ class SumoDriver(Node):
     def infer(self, msg):
         img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR) if self.jpeg else msg_to_bgr(msg)
         if self.sim:
-            img = sim_to_fisheye(img)
+            img = sim_to_fisheye(img) if self.fisheye else sim_to_real(sim_to_fisheye(img))
         x = prep(img).astype(np.float32).transpose(2, 0, 1)[None] / 255.0
         self.net.setInput(np.ascontiguousarray(x))
         o = self.net.forward()[0]

@@ -49,6 +49,46 @@ def sim_to_fisheye(img, half_fov=HALF_FOV, out=FISHEYE):
                      borderMode=cv2.BORDER_CONSTANT)
 
 
+# Real JetBot camera, measured on real images (Manta at known spots + the ring line, 2026-12-16):
+# equidistant fisheye filling the whole 640x480 frame, ~297 px per rad (124 deg horizontal),
+# horizon at row ~287 of 480 = optical axis ~9 deg ABOVE level; height 10 cm like the sim.
+# ponytail: principal point assumed in the image centre (fit said x~300 of 640, within label noise)
+# so mirroring stays exact; refit CAM_* if the camera mount changes.
+CAM_F = 297.0 / 640       # focal length in image widths per rad
+CAM_PITCH_UP = 0.158      # rad, real optical axis above level
+SIM_PITCH_DOWN = 0.20     # rad, Gazebo camera pose pitch in model.sdf (looks down)
+REAL_W, REAL_H = 256, 192  # intermediate size of sim_to_real (prep() resizes to W x H)
+
+
+def sim_to_real(fish, out_w=REAL_W, out_h=REAL_H):
+    """Stored sim fisheye (square, equidistant, HALF_FOV at the circle edge, optical axis
+    SIM_PITCH_DOWN below level) -> what the REAL camera sees from the same spot: full 4:3
+    frame, CAM_F, axis CAM_PITCH_UP above level. Rays the sim never rendered (top corners,
+    > HALF_FOV from the sim axis) are clamped to the circle rim instead of black."""
+    n = fish.shape[0]
+    key = ('real', n, out_w, out_h)
+    if key not in _maps:
+        f = CAM_F * out_w
+        u, v = np.meshgrid(np.arange(out_w) - (out_w - 1) / 2.0, np.arange(out_h) - (out_h - 1) / 2.0)
+        r = np.maximum(np.hypot(u, v), 1e-9)
+        th = r / f
+        fwd, left, up = np.cos(th), -np.sin(th) * u / r, -np.sin(th) * v / r   # real camera frame
+        d = CAM_PITCH_UP + SIM_PITCH_DOWN                                   # rotate into the sim camera
+        fwd, up = fwd * np.cos(d) - up * np.sin(d), fwd * np.sin(d) + up * np.cos(d)
+        ths = np.arccos(np.clip(fwd, -1, 1))
+        rs = np.minimum(ths / HALF_FOV, 0.985) * (n / 2.0)
+        q = np.maximum(np.hypot(left, up), 1e-9)
+        c = (n - 1) / 2.0
+        _maps[key] = ((c + rs * -left / q).astype(np.float32), (c + rs * -up / q).astype(np.float32))
+    mx, my = _maps[key]
+    return cv2.remap(fish, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def real_px(ox, w=W):
+    """opp_x (angle / HALF_FOV, + = right) -> column in a w-wide real-camera image."""
+    return (w - 1) / 2.0 + ox * HALF_FOV * CAM_F * w
+
+
 def msg_to_bgr(msg):
     """sensor_msgs/Image (bgr8 or rgb8, row padding allowed) -> BGR numpy image."""
     img = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step // 3, 3)[:, :msg.width]
@@ -114,15 +154,18 @@ def load(data):
     """Decode all images once into a uint8 cache (N,H,W,3) next to the dataset."""
     rows = [r for r in csv.DictReader(open(os.path.join(data, 'labels.csv')))
             if r.get('opponent')]      # skip a half-written last line while the collector runs
-    cache = os.path.join(data, 'cache_%dx%d_%d.npy' % (W, H, len(rows)))
+    first = cv2.imread(os.path.join(data, 'images', rows[0]['image']))
+    sim = first.shape[0] == first.shape[1]          # square = sim fisheye, 640x480 = real camera
+    cache = os.path.join(data, 'cache_%s%dx%d_%d.npy' % ('realcam_' if sim else '', W, H, len(rows)))
     if os.path.exists(cache):
         imgs = np.load(cache, mmap_mode='r')
     else:
         imgs = np.lib.format.open_memmap(cache, 'w+', np.uint8, (len(rows), H, W, 3))
         for i, r in enumerate(rows):
-            imgs[i] = prep(cv2.imread(os.path.join(data, 'images', r['image'])))
+            img = cv2.imread(os.path.join(data, 'images', r['image']))
+            imgs[i] = prep(sim_to_real(img) if sim else img)
             if i % 5000 == 0:
-                print('caching', i, '/', len(rows))
+                print('caching', data, i, '/', len(rows))
         imgs.flush()
     # columns: visible, x, dist, edge, heading cos, heading sin, has_heading (older data: no poses)
     y = np.array([[float(r['opp_visible']), float(r['opp_x']),
@@ -130,6 +173,10 @@ def load(data):
                    float(r.get('opp_cos') or 0), float(r.get('opp_sin') or 0), 1.0 if r.get('opp_cos') else 0.0]
                   for r in rows], np.float32)
     y[:, 2] = np.minimum(y[:, 2], 1.0)
+    if sim:                                         # the real lens sees less than the sim's 160 deg
+        px = real_px(y[:, 1])
+        out = (px < 0) | (px > W - 1)
+        y[out, 0], y[out, 1] = 0.0, 0.0
     return imgs, y, np.array([r['opponent'] for r in rows])
 
 
@@ -140,19 +187,19 @@ def augment(x, y, torch):
     dev = x.device
     y = y.clone()
     if torch.rand(1).item() < 0.5:
-        # centre crop + resize = narrower lens: 160 deg .. 128 deg horizontal. For an
-        # equidistant fisheye the image x stays linear in angle, so opp_x just scales by 1/s.
-        s = float(torch.empty(1).uniform_(0.8, 1.0))
+        # centre crop + resize = slightly narrower lens (the real one is measured, so only a
+        # little). Equidistant fisheye: image x stays linear in angle -> opp_x maps exactly.
+        s = float(torch.empty(1).uniform_(0.9, 1.0))
         hh, ww = int(round(x.shape[2] * s)), int(round(x.shape[3] * s))
         y0, x0 = (x.shape[2] - hh) // 2, (x.shape[3] - ww) // 2
         x = torch.nn.functional.interpolate(x[:, :, y0:y0 + hh, x0:x0 + ww], size=x.shape[2:],
                                             mode='bilinear', align_corners=False)
         wd = x.shape[3]
-        px = (y[:, 1] + 1) / 2 * (wd - 1)             # exact pixel mapping of crop + resize
+        px = real_px(y[:, 1], wd)                     # exact pixel mapping of crop + resize
         px = (px - x0 + 0.5) * wd / ww - 0.5
-        y[:, 1] = px / (wd - 1) * 2 - 1
+        y[:, 1] = (px - (wd - 1) / 2.0) / (HALF_FOV * CAM_F * wd)
         y[:, 2] = y[:, 2] * ww / wd                   # looks bigger -> keep the size cue consistent
-        gone = y[:, 1].abs() > 0.95               # same FOV margin as the collector
+        gone = (px < 0) | (px > wd - 1)
         y[gone, 0] = 0.0
         y[gone, 1] = 0.0
     # hue rotation + saturation in YIQ space: grey/black/white (ring, lab) stay, coloured things
@@ -205,13 +252,13 @@ def selftest():
     for _ in range(200):
         ox = float(torch.empty(1).uniform_(-0.7, 0.7))
         x = torch.zeros(1, 3, H, W)
-        col = int(round((ox + 1) / 2 * (W - 1)))
+        col = int(round(real_px(ox)))
         x[:, :, :, col] = 1.0
         xa, ya = augment(x, torch.tensor([[1.0, ox, 0.5, 0.5, 0.0, 0.5, 1.0]]), torch)
         if ya[0, 0] == 0:
             continue                                   # zoomed out of view
         seen = xa[0].sum((0, 1)).argmax().item()
-        want = (ya[0, 1].item() + 1) / 2 * (W - 1)
+        want = real_px(ya[0, 1].item())
         assert abs(seen - want) <= 1.5, (ox, seen, want)
         assert (ya[0, 5] > 0) == (ya[0, 1] * ox > 0)       # mirrored image -> mirrored heading
     print('selftest ok')
@@ -235,19 +282,31 @@ def main():
     ap.add_argument('--holdout', default='',
                     help='opponent never trained on (e.g. opp_mast), tested at the end: '
                          'does the net recognise a robot modification it has never seen?')
+    ap.add_argument('--real', nargs='*', default=[],
+                    help='sumo_real_capture.py sessions to train on (oversampled, see --real-frac)')
+    ap.add_argument('--real-frac', type=float, default=0.1, help='share of real images per epoch')
+    ap.add_argument('--real-test', nargs='*', default=[],
+                    help='real sessions never trained on: printed every epoch and at the end')
     a = ap.parse_args()
 
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-    parts = [load(d) for d in a.data]
+    nsim = len(a.data)
+    parts = [load(d) for d in a.data + a.real + a.real_test]
+    src = np.concatenate([np.full(len(p[1]), k) for k, p in enumerate(parts)])   # which --data/--real dir
     imgs = np.concatenate([p[0] for p in parts])
     y = np.concatenate([p[1] for p in parts])
     opp = np.concatenate([p[2] for p in parts])
-    n = len(y)
-    idx = np.random.RandomState(0).permutation(n)
+    real_tr = np.where((src >= nsim) & (src < nsim + len(a.real)))[0]
+    real_te = np.where(src >= nsim + len(a.real))[0]
+    idx = np.random.RandomState(0).permutation(np.where(src < nsim)[0])
     held = idx[opp[idx] == a.holdout]
     idx = idx[opp[idx] != a.holdout]
     val, tr = idx[:len(idx) // 10], idx[len(idx) // 10:]
-    print('train %d  val %d  holdout %d (%s)' % (len(tr), len(val), len(held), a.holdout or '-'))
+    if len(real_tr):                    # few real images: repeat them to real_frac of an epoch
+        rep = max(1, int(round(a.real_frac * len(tr) / (1 - a.real_frac) / len(real_tr))))
+        tr = np.concatenate([tr, np.tile(real_tr, rep)])
+        print('real: %d images x %d per epoch' % (len(real_tr), rep))
+    print('train %d  val %d  holdout %d (%s)  real test %d' % (len(tr), len(val), len(held), a.holdout or '-', len(real_te)))
     X = torch.from_numpy(imgs)           # uint8, ~3.7 GB per 100k images: on the GPU if it fits
     if dev == 'cuda' and X.nbytes < 0.6 * torch.cuda.mem_get_info()[0]:
         X = X.to(dev)
@@ -299,6 +358,8 @@ def main():
             sched.step()
         vl, txt = evaluate(model, val)
         print('ep %2d  loss %.4f  %s' % (ep, vl, txt), flush=True)
+        if len(real_te):
+            print('       REAL test %s' % evaluate(model, real_te)[1], flush=True)
         if vl < best:
             best = vl
             torch.save(model.state_dict(), pth)
@@ -310,6 +371,8 @@ def main():
     if len(held):
         print('--- HOLDOUT %s (never seen in training) ---' % a.holdout)
         print('%-10s %s' % (a.holdout, evaluate(model, held)[1]))
+    for k, d in enumerate(a.real_test):
+        print('--- REAL test %s ---\n%s' % (d, evaluate(model, np.where(src == nsim + len(a.real) + k)[0])[1]))
     model.eval().cpu()
     torch.onnx.export(model, torch.zeros(1, 3, H, W), a.out, opset_version=11,
                       input_names=['image'], output_names=['out'], dynamo=False)
