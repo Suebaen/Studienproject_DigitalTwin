@@ -45,6 +45,7 @@ würde (Modus, Gegner, Rand, v/w), und sendet nichts auf `/cmd_vel`.
 ```bash
 # VM, mit ROS_DOMAIN_ID=42 und ROS_STATIC_PEERS=192.168.50.2
 python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed               # nur anzeigen
+python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed -p show:=true # + Fenster: Kamerabild, rote Linie = erkannter Gegner
 python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed -p dry:=false # fährt wirklich
 ```
 

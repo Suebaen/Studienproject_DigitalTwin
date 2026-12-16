@@ -38,7 +38,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sumo_train import SCALE, msg_to_bgr, prep, sim_to_fisheye, sim_to_real  # noqa: E402
+from sumo_train import SCALE, msg_to_bgr, prep, real_px, sim_to_fisheye, sim_to_real  # noqa: E402
 
 
 def default_model():
@@ -71,6 +71,7 @@ class SumoDriver(Node):
         self.wiggle_period = float(p('wiggle_period', 0.6).value)
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> real camera like the training
         self.fisheye = bool(p('fisheye', False).value)        # sim only: v1..v3m saw the round sim fisheye
+        self.show = bool(p('show', False).value)              # window: camera + what the net sees
         self.dry = bool(p('dry', not self.sim).value)         # real bot: only print, never drive unless dry:=false
         topic = p('topic', 'camera/image_raw').value          # real bot over the network: .../compressed
         # matador (v2 model only): dodge an opponent that charges straight at us
@@ -107,6 +108,7 @@ class SumoDriver(Node):
         facing = None
         if len(o) >= 6:                                        # v2: opponent heading
             facing = float(o[4]) / max(1e-6, math.hypot(float(o[4]), float(o[5])))
+        self.last_img = img
         return (vis > self.vis_thresh, float(np.clip(o[1], -1, 1)), float(o[2]) * SCALE,
                 float(o[3]) * SCALE, facing)
 
@@ -123,6 +125,20 @@ class SumoDriver(Node):
             self.get_logger().info('%-8s opp %s x=%+.2f d=%.2fm facing=%s  edge=%.2fm  ->  v=%+.2f w=%+.2f  (%s)'
                                    % (self.mode, 'YES' if vis else 'no ', ox, dist,
                                       '-' if facing is None else '%+.1f' % facing, edge, v, w, motion(v, w)))
+        if self.show:
+            self.draw(vis, ox, dist, edge, v, w)
+
+    def draw(self, vis, ox, dist, edge, v, w):
+        img = cv2.resize(self.last_img, (640, 480))
+        if vis:                                                # where the net thinks the opponent is
+            x = int(round(real_px(ox, 640)))
+            cv2.line(img, (x, 0), (x, 479), (0, 0, 255), 2)
+            cv2.putText(img, '%.2f m' % dist, (min(x + 5, 560), 470), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+        cv2.rectangle(img, (0, 0), (640, 30), (0, 0, 0), -1)
+        cv2.putText(img, '%s  opp %s  edge %.2f m  v %+.2f w %+.2f' % (self.mode, 'YES' if vis else 'no', edge, v, w),
+                    (6, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0) if vis else (200, 200, 200), 2)
+        cv2.imshow('sumo_driver', img)
+        cv2.waitKey(1)
 
 
 def motion(v, w):
