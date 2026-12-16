@@ -8,8 +8,10 @@ No odometry, no poses: only the camera image. Python 3.6 compatible, needs only
 rclpy + numpy + OpenCV (no torch), so it runs inside the Jazzy container on the Nano.
 Copy sumo_driver_node.py, sumo_train.py (for prep()) and sumo_net.onnx to the bot.
 
-Real bot (next to jetbot_camera_node.py + jetbot_motor_driver.py):
-    python3 sumo_driver_node.py --ros-args -p model:=/jetbot/sumo_net.onnx
+Real bot, run in the VM (ROS_DOMAIN_ID=42, bot runs start_all.sh). DRY by default on the real bot:
+only prints what it would do, publishes nothing. dry:=false really drives (bot jacked up first!):
+    python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed
+    python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed -p dry:=false
 Sim (one per robot):
     ros2 run jetbot_digitaltwin sumo_driver_node.py --ros-args -r __ns:=/jetbot_1 -p sim:=true -p use_sim_time:=true
 
@@ -32,18 +34,22 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from sensor_msgs.msg import Image
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CompressedImage, Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sumo_train import SCALE, msg_to_bgr, prep, sim_to_fisheye  # noqa: E402
 
 
 def default_model():
+    here = os.path.dirname(os.path.realpath(__file__))
+    cands = [os.path.join(here, 'sumo_net.onnx'), os.path.join(here, '..', 'models', 'sumo_net.onnx')]
     try:
         from ament_index_python.packages import get_package_share_directory
-        return os.path.join(get_package_share_directory('jetbot_digitaltwin'), 'models', 'sumo_net.onnx')
+        cands.append(os.path.join(get_package_share_directory('jetbot_digitaltwin'), 'models', 'sumo_net.onnx'))
     except Exception:
-        return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sumo_net.onnx')
+        pass
+    return next((c for c in cands if os.path.exists(c)), cands[-1])
 
 
 class SumoDriver(Node):
@@ -64,6 +70,8 @@ class SumoDriver(Node):
         self.wiggle_w = float(p('wiggle_w', 3.0).value)       # rad/s turn while wiggling
         self.wiggle_period = float(p('wiggle_period', 0.6).value)
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> fisheye like the collector
+        self.dry = bool(p('dry', not self.sim).value)         # real bot: only print, never drive unless dry:=false
+        topic = p('topic', 'camera/image_raw').value          # real bot over the network: .../compressed
         # matador (v2 model only): dodge an opponent that charges straight at us
         self.dodge = bool(p('dodge', False).value)            # off: lost 27:60 in the sim duel
         self.dodge_dist = float(p('dodge_dist', 0.45).value)  # m: start dodging when it is closer
@@ -79,12 +87,16 @@ class SumoDriver(Node):
         self.back_until = 0.0
         self.ram_since = None
         self.last_log = 0.0
-        self.pub = self.create_publisher(Twist, 'cmd_vel', 1)
-        self.create_subscription(Image, 'camera/image_raw', self.on_image, 1)
-        self.get_logger().info('sumo driver ready')
+        self.mode = self.last_mode = ''
+        self.pub = None if self.dry else self.create_publisher(Twist, 'cmd_vel', 1)
+        self.jpeg = topic.endswith('compressed')
+        self.create_subscription(CompressedImage if self.jpeg else Image, topic, self.on_image,
+                                 qos_profile_sensor_data if self.jpeg else 1)
+        self.get_logger().info('sumo driver ready on %s - %s' % (
+            topic, 'DRY: prints only, publishes nothing' if self.dry else 'DRIVING on cmd_vel'))
 
     def infer(self, msg):
-        img = msg_to_bgr(msg)
+        img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR) if self.jpeg else msg_to_bgr(msg)
         if self.sim:
             img = sim_to_fisheye(img)
         x = prep(img).astype(np.float32).transpose(2, 0, 1)[None] / 255.0
@@ -101,14 +113,22 @@ class SumoDriver(Node):
         vis, ox, dist, edge, facing = self.infer(msg)
         now = self.get_clock().now().nanoseconds * 1e-9        # sim time with use_sim_time:=true
         v, w = decide(self, vis, ox, dist, edge, now, facing)
-        t = Twist()
-        t.linear.x, t.angular.z = v, w
-        self.pub.publish(t)
-        if abs(now - self.last_log) > 1.0:
-            self.last_log = now
-            self.get_logger().info('opp %s x=%+.2f d=%.2fm facing=%s  edge=%.2fm  ->  v=%+.2f w=%+.2f'
-                                   % ('YES' if vis else 'no ', ox, dist,
-                                      '-' if facing is None else '%+.1f' % facing, edge, v, w))
+        if self.pub:
+            t = Twist()
+            t.linear.x, t.angular.z = v, w
+            self.pub.publish(t)
+        if abs(now - self.last_log) > (0.25 if self.dry else 1.0) or self.mode != self.last_mode:
+            self.last_log, self.last_mode = now, self.mode
+            self.get_logger().info('%-8s opp %s x=%+.2f d=%.2fm facing=%s  edge=%.2fm  ->  v=%+.2f w=%+.2f  (%s)'
+                                   % (self.mode, 'YES' if vis else 'no ', ox, dist,
+                                      '-' if facing is None else '%+.1f' % facing, edge, v, w, motion(v, w)))
+
+
+def motion(v, w):
+    """(v, w) in words for the dry-run log."""
+    a = 'forward' if v > 0.02 else 'backward' if v < -0.02 else 'on the spot'
+    b = 'straight' if abs(w) < 0.3 else ('left' if w > 0 else 'right') + (' hard' if abs(w) > 2 else '')
+    return a + ', ' + b
 
 
 def decide(s, vis, ox, dist, edge, now, facing=None):
@@ -118,6 +138,7 @@ def decide(s, vis, ox, dist, edge, now, facing=None):
         s.last_side = -1.0 if ox > 0 else 1.0
     if now < s.dodge_until:
         if edge >= s.edge_stop:
+            s.mode = 'DODGE'
             return s.dodge_v, s.dodge_dir * s.dodge_w
         s.dodge_until = 0.0                                   # edge ahead: stop dodging
     if (facing is not None and s.dodge and vis and facing > s.dodge_cos and now >= s.dodge_next
@@ -125,6 +146,7 @@ def decide(s, vis, ox, dist, edge, now, facing=None):
         s.dodge_dir = 1.0 if ox >= 0 else -1.0                # opponent right -> swerve left
         s.dodge_until, s.dodge_next = now + s.dodge_time, now + s.dodge_time + s.dodge_cooldown
         s.last_side = -s.dodge_dir                            # afterwards search back towards it
+        s.mode = 'DODGE'
         return s.dodge_v, s.dodge_dir * s.dodge_w
     if vis and dist < s.push_dist:
         # head-on pushes between equal robots stall (same weight, same grip). If ramming
@@ -136,16 +158,22 @@ def decide(s, vis, ox, dist, edge, now, facing=None):
         t = now - s.ram_since if s.ram_since is not None else 0.0
         if s.stuck_time > 0 and t > s.stuck_time:
             phase = int((t - s.stuck_time) / (s.wiggle_period / 2)) % 2
+            s.mode = 'WIGGLE'
             return s.max_speed, s.wiggle_w * (1 if phase else -1)
+        s.mode = 'RAM'
         return s.max_speed, -s.kp * ox
     s.ram_since = None
     if now < s.back_until:
+        s.mode = 'EDGE'
         return -0.15, s.search_w * s.last_side
     if edge < s.edge_stop:
         s.back_until = now + s.back_time
+        s.mode = 'EDGE'
         return -0.15, s.search_w * s.last_side
     if vis:
+        s.mode = 'CHASE'
         return s.cruise + (s.max_speed - s.cruise) * (1 - abs(ox)), -s.kp * ox
+    s.mode = 'SEARCH'
     return 0.0, s.search_w * s.last_side
 
 
@@ -188,7 +216,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        if rclpy.ok():
+        if rclpy.ok() and node.pub:
             node.pub.publish(Twist())                         # stop (the motor watchdog would too)
         node.destroy_node()
         rclpy.try_shutdown()

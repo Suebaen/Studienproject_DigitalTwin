@@ -38,13 +38,19 @@ ros2 run jetbot_digitaltwin sumo_referee.py --ros-args -p opponent:=opp_armor -p
 Wackeln, Zurücksetzen) laufen in Sim-Zeit. So hängt das Ergebnis nicht davon ab,
 wie ausgelastet der PC ist.
 
-Auf dem echten JetBot (im Jazzy-Container, neben `jetbot_camera_node.py` und
-`jetbot_motor_driver.py` aus [jetbot-ag/driver](https://github.com/Chombled/jetbot-ag)):
+Mit dem echten JetBot läuft der Fahr-Node **in der VM**. Auf dem Bot läuft nur `./start_all.sh 42`.
+Am echten Bot ist er standardmäßig im **Trockenlauf**: Er schreibt nur ins Terminal, was er tun
+würde (Modus, Gegner, Rand, v/w), und sendet nichts auf `/cmd_vel`.
 
 ```bash
-# drei Dateien auf den Bot kopieren: src/sumo_driver_node.py, src/sumo_train.py, models/sumo_net.onnx
-python3 sumo_driver_node.py --ros-args -p model:=/jetbot/sumo_net.onnx
+# VM, mit ROS_DOMAIN_ID=42 und ROS_STATIC_PEERS=192.168.50.2
+python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed               # nur anzeigen
+python3 src/sumo_driver_node.py --ros-args -p topic:=/camera/image_raw/compressed -p dry:=false # fährt wirklich
 ```
+
+Modi im Log: `SEARCH` (drehen und suchen), `CHASE` (auf den Gegner zu), `RAM` (Gegner nah, voll
+schieben), `WIGGLE` (festgefahren, hin und her), `EDGE` (Rand, zurück und drehen), `DODGE`
+(nur mit `dodge:=true`).
 
 Fehlen im Container OpenCV oder numpy: `apt install python3-opencv` (zieht numpy mit).
 
