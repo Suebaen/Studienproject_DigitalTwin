@@ -74,7 +74,8 @@ Motortreibers den Bot nach 0,5 s an.
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
-| `models/sumo_net.onnx` | das trainierte Netz, **v4** = echte Kamera + echte Bilder (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net.onnx` | das trainierte Netz, **v5** = v4 + echte JetBot-Fotos + „kein Gegner“-Bilder (3,6 MB), Trainings-Log daneben. Standard für Sim und Bot |
+| `models/sumo_net_v4.onnx` | v4: echte Kamera + 380 echte Manta-Bilder |
 | `models/sumo_net_v3m.onnx`, `sumo_net_v3.onnx`, `sumo_net_v2.onnx`, `sumo_net_v1.onnx` | ältere Versionen, auf das runde Sim-Fisheye trainiert. In der Sim nur mit `-p fisheye:=true`. Auf dem echten Bot unbrauchbar (siehe „Version 4“) |
 | `src/sumo_real_capture.py` | **echte Bilder vom Bot** aufnehmen, gelabelt durch Hinstellen der Manta; misst die Erkennung real und die Rechenzeit auf dem Nano |
 | `src/sumo_oracle_driver.py` | Sparringspartner: gleiche Fahrregeln, aber perfekte Wahrnehmung aus der Sim (z. B. für die Manta) |
@@ -566,6 +567,41 @@ python3 src/sumo_train.py --heading --width 1.5 --extra 1 --epochs 15 \
     --real ~/sumo_real_dl/rounds/r0 ~/sumo_real_dl/rounds/r1 ~/sumo_real_dl/rounds/r2 ~/sumo_real_dl/rounds/r3 \
     --out models/sumo_net.onnx
 # Test auf echter Runde, die nicht trainiert wird: statt --real ... r3 ->  --real-test .../r3
+```
+
+## Version 5: echte JetBots und Bilder ohne Gegner
+
+v4 kannte in echt nur die Manta. Dazu kommen jetzt zwei Bildquellen, beide von der echten Bot-Kamera:
+- **570 Fotos normaler JetBots im Labor-Ring** einer anderen Gruppe (Ordner leer/weit/mittel/nah/rand/zwei).
+  Gelabelt mit deren YOLO-Modell (`best.pt`, eine Klasse `jetbot`): Richtung = Kastenmitte,
+  Abstand nah über die Unterkante auf dem Boden (gegen die Manta-Labels geprüft), weit über die
+  Kastenhöhe. Bei zwei Bots zählt der nähere. Der Abstand ist damit nur grob (nicht gemessen).
+  Kästen unter 0,5 Sicherheit verworfen: das YOLO hält Personen und Stühle sonst manchmal für JetBots.
+- **981 Bilder ohne Gegner** (Bot auf dem Tisch, Leute im Raum) als „nichts sehen“.
+
+Bei diesen Bildern ist der Randabstand unbekannt (`edge_dist = -1`), der Rand-Fehler zählt dort nicht.
+Die Bilder selbst bleiben lokal (Personen darauf), nur das Netz kommt ins Repo.
+
+Ehrlicher Test (`models/sumo_net_v5_realtest_train.log`): jeweils die letzten 20 % (zeitlich) jeder
+Quelle und Manta-Runde 4 nie trainiert:
+
+| Test | v4 | **v5** |
+|---|---|---|
+| Manta (Runde 4): erkannt / „nichts“ richtig | 82 % / 100 % | **94 % / 100 %** |
+| Manta: Richtung / Abstand | 0,045 / 8,5 cm | 0,045 / 9,8 cm |
+| normale JetBots: erkannt | 100 % | 100 % |
+| normale JetBots: Richtung / Abstand | 0,17 / 54 cm | **0,030 (~2,5°) / 4,4 cm** |
+| Bilder ohne Gegner mit Leuten: richtig | 0 % | **79 %** |
+
+Grenzen: weiterhin nur ein Raum, und den Rand von nah hat auch v5 nie echt gesehen.
+Leute im Bild lösen noch in etwa jedem fünften Bild einen Fehlalarm aus.
+
+```bash
+# v5 (Ordner mit labels.csv + images/, Bilder lokal)
+python3 src/sumo_train.py --heading --width 1.5 --extra 1 --epochs 15 \
+    --data ~/sumo_dataset/w* ~/sumo_dataset/[pqr]/w* ~/sumo_dataset/m/w{0..10} \
+    --real ~/sumo_real_dl/rounds/r{0..3} ~/sumo_real_dl/jetbot_lab ~/sumo_real_dl/free_all \
+    --out models/sumo_net.onnx
 ```
 
 ## Eigene Daten erzeugen und neu trainieren

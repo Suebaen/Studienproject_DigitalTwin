@@ -235,7 +235,8 @@ def loss_fn(out, y, torch):
     l_vis = F.binary_cross_entropy_with_logits(out[:, 0], vis)
     l_x = (F.smooth_l1_loss(out[:, 1], y[:, 1], reduction='none', beta=0.1) * vis).sum() / vis.sum().clamp(min=1)
     l_d = (F.l1_loss(out[:, 2], y[:, 2], reduction='none') * vis).sum() / vis.sum().clamp(min=1)
-    l_e = F.l1_loss(out[:, 3], y[:, 3])
+    known = (y[:, 3] >= 0).float()                           # edge_dist < 0: not measured (e.g. other team's photos)
+    l_e = (F.l1_loss(out[:, 3], y[:, 3], reduction='none') * known).sum() / known.sum().clamp(min=1)
     loss = l_vis + 2 * l_x + l_d + l_e
     if out.shape[1] > 4:                                     # v2: heading, only where known and visible
         m = vis * y[:, 6]
@@ -331,7 +332,7 @@ def main():
             hit.mean().item(), hit[vis].mean().item(), hit[~vis].mean().item(),
             (o[vis, 1] - yv[vis, 1]).abs().mean().item(),
             ((o[vis, 2] - yv[vis, 2]).abs().mean() * SCALE).item(),
-            ((o[:, 3] - yv[:, 3]).abs().mean() * SCALE).item())
+            ((o[yv[:, 3] >= 0, 3] - yv[yv[:, 3] >= 0, 3]).abs().mean() * SCALE).item())
         h = vis & (yv[:, 6] > 0)
         if o.shape[1] > 4 and h.any():
             err = torch.atan2(o[h, 5], o[h, 4]) - torch.atan2(yv[h, 5], yv[h, 4])

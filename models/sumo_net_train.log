@@ -1,49 +1,52 @@
-real: 380 images x 81 per epoch
-train 306714  val 30659  holdout 0 (-)  real test 0
+caching /home/ben/sumo_real_dl/free_all 0 / 981
+real: 1931 images x 16 per epoch
+train 306830  val 30659  holdout 0 (-)  real test 0
 params 0.91 M, multiply-adds 39.7 M
-ep  0  loss 0.8228  vis_acc 0.954 (seen 0.967, not seen 0.948)  x_err 0.044  dist_err 0.080m  edge_err 0.046m  heading_err 86 deg
-ep  1  loss 0.6366  vis_acc 0.973 (seen 0.963, not seen 0.977)  x_err 0.039  dist_err 0.057m  edge_err 0.038m  heading_err 62 deg
-ep  2  loss 0.5005  vis_acc 0.972 (seen 0.938, not seen 0.986)  x_err 0.033  dist_err 0.056m  edge_err 0.030m  heading_err 42 deg
-ep  3  loss 0.4077  vis_acc 0.979 (seen 0.982, not seen 0.977)  x_err 0.032  dist_err 0.051m  edge_err 0.040m  heading_err 32 deg
-ep  4  loss 0.3480  vis_acc 0.979 (seen 0.977, not seen 0.980)  x_err 0.027  dist_err 0.049m  edge_err 0.029m  heading_err 28 deg
-ep  5  loss 0.3192  vis_acc 0.983 (seen 0.970, not seen 0.989)  x_err 0.029  dist_err 0.044m  edge_err 0.051m  heading_err 24 deg
-ep  6  loss 0.2673  vis_acc 0.983 (seen 0.971, not seen 0.989)  x_err 0.025  dist_err 0.035m  edge_err 0.031m  heading_err 21 deg
-ep  7  loss 0.2531  vis_acc 0.982 (seen 0.989, not seen 0.979)  x_err 0.023  dist_err 0.033m  edge_err 0.031m  heading_err 19 deg
-ep  8  loss 0.2221  vis_acc 0.986 (seen 0.979, not seen 0.989)  x_err 0.023  dist_err 0.028m  edge_err 0.032m  heading_err 17 deg
-ep  9  loss 0.2079  vis_acc 0.987 (seen 0.982, not seen 0.989)  x_err 0.019  dist_err 0.029m  edge_err 0.032m  heading_err 16 deg
-ep 10  loss 0.1860  vis_acc 0.988 (seen 0.985, not seen 0.989)  x_err 0.017  dist_err 0.027m  edge_err 0.021m  heading_err 15 deg
-ep 11  loss 0.1737  vis_acc 0.988 (seen 0.984, not seen 0.990)  x_err 0.016  dist_err 0.025m  edge_err 0.020m  heading_err 14 deg
-ep 12  loss 0.1677  vis_acc 0.988 (seen 0.985, not seen 0.989)  x_err 0.015  dist_err 0.024m  edge_err 0.023m  heading_err 13 deg
-ep 13  loss 0.1598  vis_acc 0.988 (seen 0.983, not seen 0.990)  x_err 0.015  dist_err 0.023m  edge_err 0.017m  heading_err 13 deg
-ep 14  loss 0.1584  vis_acc 0.988 (seen 0.983, not seen 0.991)  x_err 0.014  dist_err 0.023m  edge_err 0.018m  heading_err 13 deg
+ep  0  loss 0.7855  vis_acc 0.961 (seen 0.962, not seen 0.961)  x_err 0.045  dist_err 0.062m  edge_err 0.054m  heading_err 82 deg
+ep  1  loss 0.5897  vis_acc 0.974 (seen 0.974, not seen 0.974)  x_err 0.038  dist_err 0.066m  edge_err 0.057m  heading_err 51 deg
+ep  2  loss 0.4521  vis_acc 0.977 (seen 0.982, not seen 0.975)  x_err 0.033  dist_err 0.062m  edge_err 0.034m  heading_err 37 deg
+ep  3  loss 0.3949  vis_acc 0.979 (seen 0.974, not seen 0.981)  x_err 0.032  dist_err 0.047m  edge_err 0.045m  heading_err 31 deg
+ep  4  loss 0.3305  vis_acc 0.982 (seen 0.977, not seen 0.984)  x_err 0.026  dist_err 0.042m  edge_err 0.044m  heading_err 26 deg
+ep  5  loss 0.2862  vis_acc 0.985 (seen 0.976, not seen 0.988)  x_err 0.024  dist_err 0.035m  edge_err 0.035m  heading_err 23 deg
+ep  6  loss 0.2621  vis_acc 0.984 (seen 0.974, not seen 0.988)  x_err 0.023  dist_err 0.039m  edge_err 0.026m  heading_err 20 deg
+ep  7  loss 0.2383  vis_acc 0.986 (seen 0.983, not seen 0.987)  x_err 0.021  dist_err 0.038m  edge_err 0.028m  heading_err 18 deg
+ep  8  loss 0.2266  vis_acc 0.986 (seen 0.973, not seen 0.992)  x_err 0.021  dist_err 0.036m  edge_err 0.025m  heading_err 18 deg
+ep  9  loss 0.1988  vis_acc 0.987 (seen 0.986, not seen 0.988)  x_err 0.018  dist_err 0.028m  edge_err 0.024m  heading_err 15 deg
+ep 10  loss 0.1872  vis_acc 0.989 (seen 0.985, not seen 0.990)  x_err 0.017  dist_err 0.027m  edge_err 0.028m  heading_err 14 deg
+ep 11  loss 0.1749  vis_acc 0.989 (seen 0.988, not seen 0.990)  x_err 0.016  dist_err 0.027m  edge_err 0.027m  heading_err 13 deg
+ep 12  loss 0.1615  vis_acc 0.989 (seen 0.985, not seen 0.991)  x_err 0.015  dist_err 0.023m  edge_err 0.021m  heading_err 13 deg
+ep 13  loss 0.1638  vis_acc 0.990 (seen 0.985, not seen 0.992)  x_err 0.014  dist_err 0.024m  edge_err 0.030m  heading_err 12 deg
+ep 14  loss 0.1594  vis_acc 0.990 (seen 0.985, not seen 0.992)  x_err 0.014  dist_err 0.023m  edge_err 0.025m  heading_err 12 deg
+/home/ben/new_ws/src/Studienproject_DigitalTwin/src/sumo_train.py:378: DeprecationWarning: You are using the legacy TorchScript-based ONNX export. Starting in PyTorch 2.9, the new torch.export-based ONNX exporter has become the default. Learn more about the new export logic: https://docs.pytorch.org/docs/stable/onnx_export.html. For exporting control flow: https://pytorch.org/tutorials/beginner/onnx/export_control_flow_model_to_onnx_tutorial.html
+  torch.onnx.export(model, torch.zeros(1, 3, H, W), a.out, opset_version=11,
 --- best model, per opponent (validation) ---
-jetbot_2   vis_acc 0.991 (seen 0.986, not seen 0.993)  x_err 0.012  dist_err 0.021m  edge_err 0.018m  heading_err 9 deg
-opp_armor  vis_acc 0.984 (seen 0.972, not seen 0.989)  x_err 0.020  dist_err 0.025m  edge_err 0.019m  heading_err 21 deg
-opp_keil_b vis_acc 0.998 (seen 0.992, not seen 1.000)  x_err 0.010  dist_err 0.019m  edge_err 0.016m  heading_err 6 deg
-opp_keil_w vis_acc 0.990 (seen 0.984, not seen 0.993)  x_err 0.013  dist_err 0.021m  edge_err 0.014m  heading_err 8 deg
-opp_manta_b vis_acc 0.978 (seen 0.971, not seen 0.981)  x_err 0.016  dist_err 0.032m  edge_err 0.017m  heading_err 16 deg
-opp_manta_w vis_acc 0.989 (seen 0.992, not seen 0.987)  x_err 0.013  dist_err 0.020m  edge_err 0.018m  heading_err 10 deg
-opp_mast   vis_acc 0.993 (seen 0.985, not seen 0.997)  x_err 0.013  dist_err 0.022m  edge_err 0.018m  heading_err 9 deg
-opp_pflug_b vis_acc 0.995 (seen 0.993, not seen 0.997)  x_err 0.009  dist_err 0.019m  edge_err 0.016m  heading_err 6 deg
-opp_pflug_w vis_acc 0.995 (seen 0.984, not seen 1.000)  x_err 0.012  dist_err 0.022m  edge_err 0.016m  heading_err 9 deg
-opp_rammbock_b vis_acc 0.992 (seen 0.991, not seen 0.993)  x_err 0.010  dist_err 0.024m  edge_err 0.015m  heading_err 6 deg
-opp_rammbock_w vis_acc 0.981 (seen 0.971, not seen 0.986)  x_err 0.011  dist_err 0.016m  edge_err 0.016m  heading_err 6 deg
-opp_rand0  vis_acc 0.983 (seen 0.970, not seen 0.989)  x_err 0.021  dist_err 0.026m  edge_err 0.020m  heading_err 17 deg
-opp_rand1  vis_acc 0.988 (seen 0.985, not seen 0.989)  x_err 0.013  dist_err 0.021m  edge_err 0.017m  heading_err 11 deg
-opp_rand10 vis_acc 0.984 (seen 0.970, not seen 0.990)  x_err 0.012  dist_err 0.031m  edge_err 0.016m  heading_err 21 deg
-opp_rand11 vis_acc 1.000 (seen 1.000, not seen 1.000)  x_err 0.011  dist_err 0.019m  edge_err 0.018m  heading_err 14 deg
-opp_rand12 vis_acc 0.992 (seen 0.991, not seen 0.993)  x_err 0.012  dist_err 0.017m  edge_err 0.016m  heading_err 16 deg
-opp_rand13 vis_acc 0.988 (seen 0.975, not seen 0.993)  x_err 0.021  dist_err 0.026m  edge_err 0.015m  heading_err 16 deg
-opp_rand14 vis_acc 0.990 (seen 0.975, not seen 0.997)  x_err 0.014  dist_err 0.039m  edge_err 0.017m  heading_err 5 deg
-opp_rand15 vis_acc 0.987 (seen 0.992, not seen 0.985)  x_err 0.018  dist_err 0.023m  edge_err 0.016m  heading_err 13 deg
-opp_rand2  vis_acc 0.995 (seen 0.989, not seen 0.997)  x_err 0.013  dist_err 0.021m  edge_err 0.016m  heading_err 13 deg
-opp_rand3  vis_acc 0.986 (seen 0.979, not seen 0.988)  x_err 0.011  dist_err 0.020m  edge_err 0.018m  heading_err 15 deg
-opp_rand4  vis_acc 0.992 (seen 0.986, not seen 0.995)  x_err 0.012  dist_err 0.024m  edge_err 0.016m  heading_err 13 deg
-opp_rand5  vis_acc 0.989 (seen 0.984, not seen 0.992)  x_err 0.012  dist_err 0.020m  edge_err 0.017m  heading_err 17 deg
-opp_rand6  vis_acc 0.986 (seen 0.987, not seen 0.985)  x_err 0.017  dist_err 0.023m  edge_err 0.019m  heading_err 12 deg
-opp_rand7  vis_acc 0.991 (seen 0.984, not seen 0.993)  x_err 0.014  dist_err 0.020m  edge_err 0.016m  heading_err 9 deg
-opp_rand8  vis_acc 0.979 (seen 0.959, not seen 0.988)  x_err 0.012  dist_err 0.023m  edge_err 0.017m  heading_err 11 deg
-opp_rand9  vis_acc 0.987 (seen 0.983, not seen 0.989)  x_err 0.012  dist_err 0.021m  edge_err 0.017m  heading_err 17 deg
-opp_skirt  vis_acc 0.989 (seen 0.986, not seen 0.990)  x_err 0.014  dist_err 0.020m  edge_err 0.019m  heading_err 14 deg
-opp_wedge  vis_acc 0.988 (seen 0.991, not seen 0.987)  x_err 0.016  dist_err 0.022m  edge_err 0.019m  heading_err 12 deg
-exported models/sumo_net.onnx (cv2.dnn parity ok), best val loss 0.1584
+jetbot_2   vis_acc 0.992 (seen 0.987, not seen 0.994)  x_err 0.014  dist_err 0.023m  edge_err 0.025m  heading_err 8 deg
+opp_armor  vis_acc 0.990 (seen 0.988, not seen 0.990)  x_err 0.021  dist_err 0.024m  edge_err 0.029m  heading_err 20 deg
+opp_keil_b vis_acc 0.995 (seen 0.991, not seen 0.996)  x_err 0.009  dist_err 0.021m  edge_err 0.022m  heading_err 7 deg
+opp_keil_w vis_acc 0.994 (seen 0.992, not seen 0.996)  x_err 0.010  dist_err 0.019m  edge_err 0.022m  heading_err 7 deg
+opp_manta_b vis_acc 0.986 (seen 0.981, not seen 0.988)  x_err 0.016  dist_err 0.032m  edge_err 0.023m  heading_err 17 deg
+opp_manta_w vis_acc 0.993 (seen 0.987, not seen 0.996)  x_err 0.015  dist_err 0.020m  edge_err 0.024m  heading_err 10 deg
+opp_mast   vis_acc 0.988 (seen 0.971, not seen 0.995)  x_err 0.014  dist_err 0.022m  edge_err 0.027m  heading_err 10 deg
+opp_pflug_b vis_acc 0.987 (seen 0.981, not seen 0.989)  x_err 0.016  dist_err 0.023m  edge_err 0.022m  heading_err 7 deg
+opp_pflug_w vis_acc 1.000 (seen 1.000, not seen 1.000)  x_err 0.010  dist_err 0.016m  edge_err 0.025m  heading_err 5 deg
+opp_rammbock_b vis_acc 0.998 (seen 1.000, not seen 0.996)  x_err 0.011  dist_err 0.027m  edge_err 0.025m  heading_err 8 deg
+opp_rammbock_w vis_acc 1.000 (seen 1.000, not seen 1.000)  x_err 0.010  dist_err 0.015m  edge_err 0.022m  heading_err 6 deg
+opp_rand0  vis_acc 0.980 (seen 0.946, not seen 0.994)  x_err 0.019  dist_err 0.026m  edge_err 0.023m  heading_err 18 deg
+opp_rand1  vis_acc 0.991 (seen 0.996, not seen 0.988)  x_err 0.015  dist_err 0.027m  edge_err 0.025m  heading_err 12 deg
+opp_rand10 vis_acc 0.979 (seen 0.984, not seen 0.977)  x_err 0.014  dist_err 0.040m  edge_err 0.023m  heading_err 17 deg
+opp_rand11 vis_acc 0.993 (seen 0.984, not seen 0.997)  x_err 0.012  dist_err 0.027m  edge_err 0.023m  heading_err 16 deg
+opp_rand12 vis_acc 1.000 (seen 1.000, not seen 1.000)  x_err 0.010  dist_err 0.022m  edge_err 0.023m  heading_err 15 deg
+opp_rand13 vis_acc 0.990 (seen 0.985, not seen 0.993)  x_err 0.018  dist_err 0.032m  edge_err 0.024m  heading_err 17 deg
+opp_rand14 vis_acc 0.992 (seen 0.992, not seen 0.993)  x_err 0.010  dist_err 0.031m  edge_err 0.023m  heading_err 7 deg
+opp_rand15 vis_acc 0.990 (seen 0.984, not seen 0.993)  x_err 0.018  dist_err 0.018m  edge_err 0.025m  heading_err 9 deg
+opp_rand2  vis_acc 0.991 (seen 0.982, not seen 0.994)  x_err 0.011  dist_err 0.022m  edge_err 0.024m  heading_err 12 deg
+opp_rand3  vis_acc 0.987 (seen 0.981, not seen 0.989)  x_err 0.011  dist_err 0.019m  edge_err 0.025m  heading_err 16 deg
+opp_rand4  vis_acc 0.988 (seen 0.968, not seen 0.996)  x_err 0.012  dist_err 0.029m  edge_err 0.024m  heading_err 14 deg
+opp_rand5  vis_acc 0.991 (seen 0.993, not seen 0.990)  x_err 0.013  dist_err 0.021m  edge_err 0.024m  heading_err 16 deg
+opp_rand6  vis_acc 0.986 (seen 0.990, not seen 0.983)  x_err 0.015  dist_err 0.023m  edge_err 0.025m  heading_err 10 deg
+opp_rand7  vis_acc 0.990 (seen 0.989, not seen 0.991)  x_err 0.013  dist_err 0.019m  edge_err 0.022m  heading_err 10 deg
+opp_rand8  vis_acc 0.988 (seen 0.986, not seen 0.989)  x_err 0.015  dist_err 0.029m  edge_err 0.022m  heading_err 11 deg
+opp_rand9  vis_acc 0.978 (seen 0.991, not seen 0.972)  x_err 0.017  dist_err 0.023m  edge_err 0.024m  heading_err 17 deg
+opp_skirt  vis_acc 0.993 (seen 0.994, not seen 0.992)  x_err 0.012  dist_err 0.019m  edge_err 0.026m  heading_err 15 deg
+opp_wedge  vis_acc 0.991 (seen 0.990, not seen 0.991)  x_err 0.012  dist_err 0.020m  edge_err 0.027m  heading_err 9 deg
+exported /tmp/claude-1000/s/550812238187/scratchpad/v5/sumo_net.onnx (cv2.dnn parity ok), best val loss 0.1594
