@@ -71,6 +71,7 @@ Motortreibers den Bot nach 0,5 s an.
 | `launch/sumo.launch.py` | Gazebo + ROS-Bridge pro Bot: `/jetbot_N/camera/image_raw`, `/jetbot_N/cmd_vel`, dazu `/sumo/poses` für den Schiedsrichter. `gui:=false` = ohne Fenster |
 | `src/sumo_dataset_collector.py` | erzeugt den **Trainingsdatensatz** automatisch |
 | `src/sumo_train.py` | trainiert das Netz und exportiert `models/sumo_net.onnx` |
+| `src/sumo_bot.sh` | startet den Fahrer **auf dem Bot** im laufenden `jetbot_bringup`-Container (`dry`, langsam = Standard, `fast`). Wartet auf `go`, beendet sich bei Strg+C oder SSH-Abbruch |
 | `src/sumo_driver_node.py` | Fahr-Node: Bild → Netz → Regeln → `cmd_vel` (Sim und echter Bot) |
 | `src/sumo_referee.py` | Schiedsrichter für Sim-Matches, zählt Siege. Raus ist, wer den Boden außerhalb des weißen Kreises berührt |
 | `src/sumo_tournament.py` | **Turnier**: jeder Mod gegen jeden, Hin- und Rückrunde, bis 3 Siege, parallel |
