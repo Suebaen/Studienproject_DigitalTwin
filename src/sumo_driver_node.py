@@ -28,6 +28,7 @@ The model file decides v1/v2: v2 has 6 outputs (+ opponent heading), see sumo_tr
 import math
 import os
 import sys
+import threading
 
 import cv2
 import numpy as np
@@ -72,6 +73,8 @@ class SumoDriver(Node):
         self.sim = bool(p('sim', False).value)                # Gazebo pinhole -> real camera like the training
         self.fisheye = bool(p('fisheye', False).value)        # sim only: v1..v3m saw the round sim fisheye
         self.show = bool(p('show', False).value)              # window: camera + what the net sees
+        # real bot: wait for 'go' + Enter in the terminal, 'stop' pauses again (sim: drives at once)
+        self.armed = self.sim or not bool(p('wait_go', True).value)
         self.dry = bool(p('dry', not self.sim).value)         # real bot: only print, never drive unless dry:=false
         topic = p('topic', 'camera/image_raw').value          # real bot over the network: .../compressed
         # matador (v2 model only): dodge an opponent that charges straight at us
@@ -96,6 +99,16 @@ class SumoDriver(Node):
                                  qos_profile_sensor_data if self.jpeg else 1)
         self.get_logger().info('sumo driver ready on %s - %s' % (
             topic, 'DRY: prints only, publishes nothing' if self.dry else 'DRIVING on cmd_vel'))
+        if self.pub and not self.armed:
+            self.get_logger().warn("standing still - type 'go' + Enter to drive, 'stop' + Enter to pause")
+            threading.Thread(target=self.read_keys, daemon=True).start()
+
+    def read_keys(self):
+        for line in sys.stdin:
+            cmd = line.strip().lower()
+            if cmd in ('go', 'stop'):
+                self.armed = cmd == 'go'
+                self.get_logger().warn('GO - driving' if self.armed else "STOP - standing still, 'go' to continue")
 
     def infer(self, msg):
         img = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR) if self.jpeg else msg_to_bgr(msg)
@@ -118,7 +131,10 @@ class SumoDriver(Node):
         v, w = decide(self, vis, ox, dist, edge, now, facing)
         if self.pub:
             t = Twist()
-            t.linear.x, t.angular.z = v, w
+            if self.armed:
+                t.linear.x, t.angular.z = v, w
+            else:                                              # waiting for 'go': keep the motors stopped
+                self.mode = 'WAIT/' + self.mode
             self.pub.publish(t)
         if abs(now - self.last_log) > (0.25 if self.dry else 1.0) or self.mode != self.last_mode:
             self.last_log, self.last_mode = now, self.mode
