@@ -536,17 +536,24 @@ Das spart ~4× CPU pro Sim.
 
 ### Echte Daten vom Bot: `sumo_real_capture.py`
 
-Misst in einer Sitzung (~30 min), wie gut das Netz auf **echten** Bildern ist und wie schnell es auf
-dem Nano läuft. Die Bilder werden dabei gelabelt gespeichert, im selben Format wie die Sim-Daten.
-`sumo_train.py --data` kann sie also direkt benutzen, z. B. für eine v4 mit echten Bildern.
+Misst in einer Sitzung (~30 min), wie gut das Netz auf **echten** Bildern ist. Die Bilder werden
+dabei gelabelt gespeichert, im selben Format wie die Sim-Daten. `sumo_train.py --data` kann sie
+also direkt benutzen, z. B. für eine v4 mit echten Bildern.
+
+Das Skript läuft **in der VM**, nicht auf dem Bot. Es liest standardmäßig
+`/camera/image_raw/compressed` (JPEG, Best Effort).
 
 **Vorbereitung:**
-- Auf den Bot kopieren: `src/sumo_real_capture.py`, `src/sumo_train.py`, `models/sumo_net.onnx` in einen Ordner.
-- Nur `jetbot_camera_node.py` starten. **Nicht** `sumo_driver_node.py`, denn nichts darf fahren.
+- Bot: `cd ~/jetbot_ros && ./start_all.sh 42`. Bot aufbocken; es darf nichts `/cmd_vel` senden
+  (kein Teleop, kein `sumo_driver_node.py`).
+- VM: ROS mit `ROS_DOMAIN_ID=42` und `ROS_STATIC_PEERS=192.168.50.2`; dazu `python3-opencv`.
 - Maßband, die Manta, ~30 min.
 
+Die gemessene Rechenzeit (`infer_ms`) ist die der VM. Für die Rechenzeit auf dem Nano müsste das
+Skript auf dem Bot selbst laufen.
+
 ```bash
-python3 sumo_real_capture.py            # geführte Sitzung -> ~/sumo_real/<Datum_Uhrzeit>/
+python3 src/sumo_real_capture.py        # geführte Sitzung -> ~/sumo_real/<Datum_Uhrzeit>/
 ```
 
 **Ablauf** (das Skript fragt alles nacheinander ab):
@@ -574,4 +581,4 @@ python3 sumo_real_capture.py --free      # echten Kampf mitschneiden: 2 Bilder/s
 python3 src/sumo_real_capture.py --report ~/sumo_real/<Sitzung> --model models/sumo_net_v2.onnx
 ```
 
-Danach den Ordner `~/sumo_real` auf den PC kopieren.
+Danach den Ordner `~/sumo_real` als Zip zum Training bereitstellen (z. B. als GitHub-Release).

@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-
 """sumo_real_capture.py - real camera images from the JetBot, labelled by hand-placing the opponent.
 
-Run ON THE BOT next to jetbot_camera_node.py (NOT next to sumo_driver_node.py: nothing may drive).
-Needs sumo_train.py + sumo_net.onnx in the same folder, like the driver.
+Runs on any ROS 2 machine that sees the bot's camera (e.g. the VM, ROS_DOMAIN_ID=42); default topic
+/camera/image_raw/compressed. Nothing may drive meanwhile (no sumo_driver_node, no teleop).
+Needs sumo_train.py next to it; the model is taken from ../models/sumo_net.onnx (or --model).
+infer_ms is measured on THIS computer - for Nano timing run it on the bot itself.
 
     python3 sumo_real_capture.py                 # guided session -> ~/sumo_real/<date_time>/
     python3 sumo_real_capture.py --free          # just record 2 images/s (e.g. a real fight), Ctrl-C ends
@@ -109,7 +111,7 @@ def main():
         model = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'models', 'sumo_net.onnx')
     ap.add_argument('--model', default=model)
     ap.add_argument('--out', default=os.path.expanduser(time.strftime('~/sumo_real/%Y%m%d_%H%M%S')))
-    ap.add_argument('--topic', default='/camera/image_raw')
+    ap.add_argument('--topic', default='/camera/image_raw/compressed', help='.../compressed (jpeg) or a raw Image topic')
     ap.add_argument('--frames', type=int, default=5, help='images per position')
     ap.add_argument('--opponent', default='real_manta', help='name in labels.csv')
     ap.add_argument('--free', action='store_true', help='record 2 images/s without labels until Ctrl-C')
@@ -130,7 +132,8 @@ def main():
 
     import rclpy
     import rclpy.executors
-    from sensor_msgs.msg import Image
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import CompressedImage, Image
     try:                                   # Ctrl-C is ours (ends the session), not rclpy's
         from rclpy.signals import SignalHandlerOptions
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
@@ -141,10 +144,16 @@ def main():
 
     def on_img(m):
         last['msg'], last['n'] = m, last['n'] + 1
-    node.create_subscription(Image, a.topic, on_img, 1)
+    jpeg = a.topic.endswith('compressed')                         # best effort QoS: matches any publisher
+    node.create_subscription(CompressedImage if jpeg else Image, a.topic, on_img, qos_profile_sensor_data)
     ex = rclpy.executors.SingleThreadedExecutor()
     ex.add_node(node)
-    spin = threading.Thread(target=ex.spin, daemon=True)
+    def spin_quiet():
+        try:
+            ex.spin()
+        except Exception:                  # ExternalShutdownException at the end - expected
+            pass
+    spin = threading.Thread(target=spin_quiet, daemon=True)
     spin.start()
 
     def grab(gap=0.2):
@@ -153,9 +162,10 @@ def main():
         n0, end = last['n'], time.time() + 3.0
         while last['n'] == n0:
             if time.time() > end:
-                sys.exit('no image on %s - is jetbot_camera_node.py running?' % a.topic)
+                sys.exit('no image on %s - is the camera running? same ROS_DOMAIN_ID?' % a.topic)
             time.sleep(0.01)
-        return msg_to_bgr(last['msg']).copy()
+        m = last['msg']
+        return cv2.imdecode(np.frombuffer(m.data, np.uint8), cv2.IMREAD_COLOR) if jpeg else msg_to_bgr(m).copy()
 
     img = grab(0)
     print('camera ok: %dx%d on %s' % (img.shape[1], img.shape[0], a.topic))
