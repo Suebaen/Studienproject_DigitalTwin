@@ -21,6 +21,7 @@ import os
 
 import FreeCAD as App
 import Mesh
+import MeshPart
 import Part
 
 P = dict(                       # all in mm
@@ -32,6 +33,7 @@ P = dict(                       # all in mm
     fuss_x=52.0, fuss_b=70.0,   # foot plate reaches back to X = -52, width
     chassis_schr_x=60.0,        # bottom plate screw X
     senk_d=6.5,                 # counterbore for the screw head from below
+    kugel_d=16.0,               # U-notch in the foot plate for the front caster ball (X = -60, Y = 0, ~13 mm)
     boden=1.0,                  # ground clearance of wedge / plow
     spitze=1.2,                 # wedge tip thickness
     keil_x=153.0,               # wedge tip X (= -153)
@@ -69,7 +71,9 @@ def mount():
         m = m.cut(hole_x(sx0 - 1, sx1 + 1, y, P['schr_z'], P['bohrung']))
         m = m.cut(hole_z(-P['chassis_schr_x'], y, fz0 - 1, P['fuss_z'] + 1, P['bohrung']))
         m = m.cut(hole_z(-P['chassis_schr_x'], y, fz0 - 1, fz0 + 1.2, P['senk_d']))   # screw head from below
-    return m
+    r = P['kugel_d'] / 2                                              # U-notch open to the back: caster ball
+    m = m.cut(hole_z(-P['chassis_schr_x'], 0, fz0 - 1, P['fuss_z'] + 1, P['kugel_d']))
+    return m.cut(box(-P['chassis_schr_x'], -P['fuss_x'] + 1, -r, r, fz0 - 1, P['fuss_z'] + 1))
 
 
 def wedge():
@@ -124,7 +128,7 @@ def main():
         assert shape.isValid() and len(shape.Solids) == 1, name
         obj = doc.addObject('Part::Feature', name)
         obj.Shape = shape
-        mesh = Mesh.Mesh(shape.tessellate(0.1))
+        mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.05, AngularDeflection=0.2)
         mesh.write(os.path.join(OUT, 'stl', name + '.stl'))
         print('%-13s %6.1f cm3  bbox X %.0f..%.0f  Y %.0f..%.0f  Z %.1f..%.0f' % (
             name, shape.Volume / 1000, shape.BoundBox.XMin, shape.BoundBox.XMax,

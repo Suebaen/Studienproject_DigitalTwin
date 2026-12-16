@@ -244,12 +244,15 @@ Das bringt mehr als jede weitere Optimierung des Netzes.
 `cad/sumo_mods.py` (FreeCAD, `freecadcmd cad/sumo_mods.py < /dev/null`) baut vier
 Front-Mods. Alle nutzen die **Halterung eures Teams** (Steg bei X = ±72 mm mit
 M3-Löchern, Fußplatte unter der Bodenplatte, Schrauben bei X = ±60, Y = ±24),
-so wie sie im Manta-Parameterblatt steht. Alle Maße stehen oben im Skript im Dict `P`.
+so wie sie im Manta-Parameterblatt steht. Die Lochpositionen sind mit den STL-Teilen der Manta
+abgeglichen (Steg: Ø3,4 bei Y = ±24, Z = 46; Fuß: Ø3,4 bei X = −60, Y = ±24 mit Senkung Ø6,5 von unten).
+Die Fußplatte hat eine nach hinten offene U-Aussparung (Ø16) für die vordere Stützkugel.
+Alle Maße stehen oben im Skript im Dict `P`.
 
 | Mod | Idee | Volumen |
 |---|---|---|
-| `keil` | flache Schaufel, Spitze 1 mm über dem Boden, hebt den Gegner an | 227 cm³ |
-| `keil_ballast` | gleicher Keil mit zwei Taschen für Ballast (Stahlmuttern, Bleiband) | 179 cm³ + Ballast |
+| `keil` | flache Schaufel, Spitze 1 mm über dem Boden, hebt den Gegner an | 226 cm³ |
+| `keil_ballast` | gleicher Keil mit zwei Taschen für Ballast (Stahlmuttern, Bleiband) | 178 cm³ + Ballast |
 | `pflug` | V-Pflug, soll den Gegner zur Seite drehen | 48 cm³ |
 | `rammbock` | gerade Prallplatte | 37 cm³ |
 
